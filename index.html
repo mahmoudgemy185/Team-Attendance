@@ -1,0 +1,1978 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة الحضور والإجازات السنوية</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Cairo -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- SheetJS for Excel Import & Export -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { cairo: ['Cairo', 'sans-serif'] },
+                    colors: {
+                        navy: {
+                            950: '#0b1120',
+                            900: '#0f172a',
+                            800: '#1e293b',
+                            700: '#334155',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #0b1120;
+            color: #f8fafc;
+        }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #06b6d4; }
+        .sticky-col-1 { position: sticky; right: 0; z-index: 20; background-color: #0f172a; }
+        .sticky-col-2 { position: sticky; right: 85px; z-index: 20; background-color: #0f172a; }
+        .sticky-header-1 { position: sticky; right: 0; top: 0; z-index: 30; background-color: #1e293b; }
+        .sticky-header-2 { position: sticky; right: 85px; top: 0; z-index: 30; background-color: #1e293b; }
+        thead th { position: sticky; top: 0; z-index: 15; background-color: #1e293b; }
+        .day-cell { transition: transform 0.1s ease, filter 0.1s ease; user-select: none; }
+        .day-cell-editable:hover {
+            transform: scale(1.08);
+            filter: brightness(1.15);
+            z-index: 10;
+            box-shadow: 0 0 10px rgba(6, 182, 212, 0.55);
+        }
+        .glow-yellow { box-shadow: 0 0 8px rgba(250, 204, 21, 0.7); }
+        .glow-cyan { box-shadow: 0 0 14px rgba(6, 182, 21, 0.0), 0 0 14px rgba(6, 182, 212, 0.35); }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-navy-950 text-slate-100">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-navy-900 border-b border-slate-800 sticky top-0 z-40 shadow-lg">
+        <div class="max-w-[1920px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg glow-cyan">
+                    <i data-lucide="calendar-check-2" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white flex items-center gap-2">
+                        إدارة الحضور والإجازات
+                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-yellow-400/20 text-yellow-400 border border-yellow-400/30">Team 2026</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400">نظام صلاحيات الموظفين • كلمات مرور مستقلة • حساب تلقائي للإجازات</p>
+                </div>
+            </div>
+
+            <!-- Main Tabs -->
+            <nav class="flex items-center bg-navy-950 p-1 rounded-xl border border-slate-800">
+                <button id="tab-schedule" onclick="switchTab('schedule')" class="flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all bg-cyan-500 text-navy-950 shadow-md">
+                    <i data-lucide="table-properties" class="w-4 h-4"></i>
+                    <span>الجدول الشهري</span>
+                </button>
+                <button id="tab-annual" onclick="switchTab('annual')" class="flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white">
+                    <i data-lucide="calculator" class="w-4 h-4"></i>
+                    <span>رصيد الإجازات السنوية</span>
+                </button>
+                <button id="tab-dashboard" onclick="switchTab('dashboard')" class="flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-yellow-400"></i>
+                    <span>داشبورد البدلات والتعويضات</span>
+                </button>
+            </nav>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Cloud Sync Indicator -->
+                <div id="sync-status" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-[11px] font-bold text-slate-300">
+                    <span id="sync-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span id="sync-text">جاري الاتصال...</span>
+                </div>
+                <!-- Change Password Button (Visible to everyone logged in) -->
+                <button id="btn-change-pass" onclick="openPasswordModal()" class="hidden flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-300 text-xs sm:text-sm font-bold transition">
+                    <i data-lucide="key-round" class="w-4 h-4"></i>
+                    <span>تغيير كلمة المرور</span>
+                </button>
+
+                <!-- Auth Status Button -->
+                <button onclick="openLoginModal(false)" id="auth-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs sm:text-sm font-bold transition">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    <span id="auth-btn-text">تسجيل الدخول</span>
+                </button>
+
+                <button id="btn-add-emp" onclick="openAddEmployeeModal()" class="admin-only hidden flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold transition">
+                    <i data-lucide="user-plus" class="w-4 h-4 text-cyan-400"></i>
+                    <span>موظف جديد</span>
+                </button>
+
+                <label id="btn-import-excel" class="admin-only hidden flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-bold cursor-pointer transition">
+                    <i data-lucide="upload" class="w-4 h-4"></i>
+                    <span>رفع شيت إكسل</span>
+                    <input type="file" id="excel-import-input" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelImport(event)">
+                </label>
+
+                <button onclick="openExportModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-l from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 text-navy-950 text-xs sm:text-sm font-bold shadow-md transition">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>تصدير (من / إلى)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Role Notification Banner -->
+    <div id="role-banner" class="hidden max-w-[1920px] w-full mx-auto px-4 pt-3">
+        <div id="role-banner-inner" class="rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold flex flex-wrap items-center justify-between gap-2 border">
+            <div class="flex items-center gap-2">
+                <i data-lucide="shield" class="w-4 h-4 shrink-0"></i>
+                <span id="role-banner-text"></span>
+            </div>
+            <div class="flex items-center gap-3">
+                <label id="only-my-row-wrap" class="hidden items-center gap-1.5 text-xs font-semibold cursor-pointer bg-navy-950/60 px-2.5 py-1 rounded-lg border border-slate-700">
+                    <input type="checkbox" id="only-my-row-checkbox" onchange="renderCurrentView()" class="accent-cyan-400 rounded">
+                    <span>عرض صفي فقط</span>
+                </label>
+                <button onclick="logout()" class="text-xs underline hover:text-white transition">تسجيل خروج</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-[1920px] w-full mx-auto px-4 py-4 space-y-4">
+
+        <!-- Import Summary Banner (shown after Excel import) -->
+        <div id="import-banner" class="hidden bg-emerald-950/60 border border-emerald-500/40 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200">
+            <div class="flex items-center gap-2">
+                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                <span id="import-banner-text"></span>
+            </div>
+            <button onclick="document.getElementById('import-banner').classList.add('hidden')" class="text-emerald-300 hover:text-white font-bold">إغلاق</button>
+        </div>
+
+        <!-- Control Toolbar (Year, Search, Backup) -->
+        <section class="bg-navy-900 border border-slate-800 rounded-2xl p-4 shadow-lg space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-3">
+                    <!-- Year Selector -->
+                    <div class="flex items-center gap-2 bg-navy-950 border border-slate-700 rounded-xl px-3 py-1.5">
+                        <i data-lucide="calendar" class="w-4 h-4 text-cyan-400"></i>
+                        <label for="year-select" class="text-xs text-slate-400 font-semibold">السنة:</label>
+                        <select id="year-select" onchange="changeYear(this.value)" class="bg-transparent text-white font-bold text-sm focus:outline-none cursor-pointer"></select>
+                        <button onclick="promptAddYear()" title="إضافة سنة جديدة" class="admin-only hidden text-xs bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-300 px-2 py-0.5 rounded-md transition font-bold">+</button>
+                    </div>
+
+                    <!-- Carryover Action (Admin Only, Annual Tab) -->
+                    <button id="carryover-btn" onclick="carryoverToNextYear()" class="hidden admin-only flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 text-xs sm:text-sm font-bold transition">
+                        <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+                        ترحيل المتبقي للسنة الجديدة (<span id="next-year-label">2027</span>)
+                    </button>
+                </div>
+
+                <!-- Search & JSON Backup/Restore -->
+                <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+                    <div class="relative w-full sm:w-64">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="search-input" oninput="renderCurrentView()" placeholder="بحث بالاسم أو الرقم..." class="w-full bg-navy-950 border border-slate-700 focus:border-cyan-500 rounded-xl pr-9 pl-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none transition">
+                    </div>
+                    <button onclick="exportBackupJSON()" title="تصدير نسخة احتياطية كاملة (تشمل كلمات المرور)" class="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-navy-950 border border-slate-700 hover:border-cyan-500 text-slate-300 hover:text-cyan-400 text-xs font-semibold transition">
+                        <i data-lucide="database-backup" class="w-4 h-4"></i>
+                        <span class="hidden md:inline">نسخة احتياطية</span>
+                    </button>
+                    <label title="استعادة نسخة احتياطية JSON" class="admin-only hidden flex items-center gap-1 px-2.5 py-2 rounded-xl bg-navy-950 border border-slate-700 hover:border-yellow-400 text-slate-300 hover:text-yellow-400 text-xs font-semibold cursor-pointer transition">
+                        <i data-lucide="folder-up" class="w-4 h-4"></i>
+                        <span class="hidden md:inline">استعادة</span>
+                        <input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Month Tabs Bar (Schedule View) -->
+            <div id="month-tabs-wrap" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80"></div>
+        </section>
+
+        <!-- Stats Cards -->
+        <section id="stats-cards" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></section>
+
+        <!-- VIEW 1: MONTHLY SCHEDULE -->
+        <section id="view-schedule" class="space-y-3">
+            <div class="bg-navy-900/80 border border-slate-800 rounded-2xl p-3 flex flex-wrap items-center gap-2 text-xs">
+                <span class="font-bold text-slate-300 ml-2 flex items-center gap-1">
+                    <i data-lucide="palette" class="w-3.5 h-3.5 text-cyan-400"></i>
+                    دليل الحالات:
+                </span>
+                <div id="legend-container" class="flex flex-wrap items-center gap-1.5"></div>
+            </div>
+
+            <div class="bg-navy-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="overflow-x-auto max-h-[65vh]">
+                    <table class="w-full border-collapse text-center text-xs">
+                        <thead id="schedule-thead"></thead>
+                        <tbody id="schedule-tbody" class="divide-y divide-slate-800/80"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 3: SPECIAL DAYS DASHBOARD -->
+        <section id="view-dashboard" class="hidden space-y-4">
+            <!-- Header & Filters -->
+            <div class="bg-navy-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <i data-lucide="sparkles" class="w-5 h-5 text-yellow-400"></i>
+                        داشبورد البدلات والتعويضات
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1">حصر فوري لأيام <span class="text-orange-400 font-bold">Cancel OFF</span> و<span class="text-yellow-400 font-bold">Public WD</span> و<span class="text-violet-400 font-bold">Cancel Christian Public</span> بالتواريخ الدقيقة لتصديرها للقسم المختص.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center gap-2 bg-navy-950 border border-slate-700 rounded-xl px-3 py-1.5">
+                        <label for="dash-month-select" class="text-xs text-slate-400 font-semibold">الشهر:</label>
+                        <select id="dash-month-select" onchange="renderDashboardTable()" class="bg-transparent text-white font-bold text-xs focus:outline-none cursor-pointer">
+                            <option value="all" class="bg-navy-900">الكل / السنة كاملة</option>
+                        </select>
+                    </div>
+
+                    <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer bg-navy-950 px-3 py-2 rounded-xl border border-slate-700 hover:border-cyan-500/60 transition">
+                        <input type="checkbox" id="dash-eligible-only" onchange="renderDashboardTable()" class="accent-cyan-400 rounded">
+                        <span class="text-cyan-300">إظهار المستحقين فقط</span>
+                    </label>
+
+                    <button onclick="exportDashboardExcel()" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs sm:text-sm font-bold transition shadow-md">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        تصدير إكسل للقسم المختص
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3 Glowing KPI Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div class="bg-navy-900 border border-orange-500/40 rounded-2xl p-4 flex items-center gap-4 shadow-lg shadow-orange-500/10">
+                    <div class="w-12 h-12 rounded-xl bg-orange-500/20 flex items-center justify-center text-orange-400 border border-orange-500/30">
+                        <i data-lucide="calendar-x-2" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-400 font-semibold">إجمالي Cancel OFF</p>
+                        <p id="kpi-cancel-off" class="text-2xl font-extrabold text-orange-400">0</p>
+                    </div>
+                </div>
+
+                <div class="bg-navy-900 border border-yellow-400/50 rounded-2xl p-4 flex items-center gap-4 shadow-lg glow-yellow">
+                    <div class="w-12 h-12 rounded-xl bg-yellow-400/20 flex items-center justify-center text-yellow-400 border border-yellow-400/40">
+                        <i data-lucide="star" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-400 font-semibold">إجمالي Public WD</p>
+                        <p id="kpi-public-wd" class="text-2xl font-extrabold text-yellow-400">0</p>
+                    </div>
+                </div>
+
+                <div class="bg-navy-900 border border-violet-500/40 rounded-2xl p-4 flex items-center gap-4 shadow-lg shadow-violet-500/10">
+                    <div class="w-12 h-12 rounded-xl bg-violet-500/20 flex items-center justify-center text-violet-300 border border-violet-500/30">
+                        <i data-lucide="calendar-heart" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-400 font-semibold">إجمالي Cancel Christian Public</p>
+                        <p id="kpi-cancel-cp" class="text-2xl font-extrabold text-violet-300">0</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dashboard Table -->
+            <div class="bg-navy-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="overflow-x-auto">
+                    <table class="w-full border-collapse text-center text-xs">
+                        <thead class="bg-navy-800 text-slate-200 border-b border-slate-700">
+                            <tr>
+                                <th class="py-3 px-3 text-right min-w-[85px]">الرقم (ID)</th>
+                                <th class="py-3 px-4 text-right min-w-[220px]">اسم الموظف</th>
+                                <th class="py-3 px-3 text-orange-400 bg-orange-950/20 min-w-[200px]">Cancel OFF (العدد والتواريخ)</th>
+                                <th class="py-3 px-3 text-yellow-400 bg-yellow-950/20 min-w-[200px]">Public WD (العدد والتواريخ)</th>
+                                <th class="py-3 px-3 text-violet-300 bg-violet-950/20 min-w-[220px]">Cancel Christian Public (العدد والتواريخ)</th>
+                                <th class="py-3 px-3 font-extrabold text-cyan-300 bg-cyan-950/30 min-w-[80px]">الإجمالي</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashboard-tbody" class="divide-y divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- LOGIN MODAL -->
+    <div id="login-modal" class="hidden fixed inset-0 z-50 bg-navy-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-navy-900 border border-cyan-500/40 rounded-3xl w-full max-w-md p-6 shadow-2xl glow-cyan">
+            <div class="flex items-center justify-between mb-5">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-cyan-500/20 flex items-center justify-center text-cyan-400">
+                        <i data-lucide="lock" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-extrabold text-white">تسجيل الدخول</h3>
+                        <p class="text-xs text-slate-400">اختر نوع الدخول للمتابعة</p>
+                    </div>
+                </div>
+                <button id="close-login-btn" onclick="closeModal('login-modal')" class="text-slate-400 hover:text-white hidden">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Role Switcher -->
+            <div class="grid grid-cols-2 gap-2 bg-navy-950 p-1 rounded-xl border border-slate-800 mb-5">
+                <button id="role-tab-emp" onclick="setLoginMode('employee')" class="py-2 rounded-lg text-sm font-bold bg-cyan-500 text-navy-950 transition">
+                    دخول الموظف
+                </button>
+                <button id="role-tab-admin" onclick="setLoginMode('admin')" class="py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white transition">
+                    دخول المسؤول (Admin)
+                </button>
+            </div>
+
+            <!-- Employee Login Form -->
+            <form id="login-form-emp" onsubmit="handleEmployeeLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">اختر اسمك من القائمة:</label>
+                    <select id="login-emp-select" onchange="document.getElementById('login-emp-id').value = this.value" class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                        <option value="">-- اختر موظف --</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">رقم الموظف (ID):</label>
+                    <input type="text" id="login-emp-id" required placeholder="مثال: 9549" class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">كلمة المرور:</label>
+                    <input type="password" id="login-emp-pass" required placeholder="الافتراضية: نفس رقم الموظف (ID)" class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-navy-950 font-extrabold text-sm shadow-lg transition">
+                    دخول كـ موظف
+                </button>
+                <p class="text-[11px] text-center text-slate-400 bg-navy-950/70 rounded-xl p-2 border border-slate-800">
+                    أول مرة دخول؟ كلمة المرور الافتراضية هي <span class="text-cyan-400 font-bold">رقم الموظف (ID)</span> ويمكنك تغييرها بعد الدخول.
+                </p>
+            </form>
+
+            <!-- Admin Login Form -->
+            <form id="login-form-admin" onsubmit="handleAdminLogin(event)" class="hidden space-y-4">
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">كلمة مرور المسؤول (Admin):</label>
+                    <input type="password" id="login-admin-pass" required placeholder="أدخل كلمة المرور..." class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:border-yellow-400 focus:outline-none">
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-navy-950 font-extrabold text-sm shadow-lg transition">
+                    دخول بصلاحيات كاملة (Admin)
+                </button>
+                <p class="text-[11px] text-center text-slate-400 bg-navy-950/70 rounded-xl p-2 border border-slate-800">
+                    كلمة المرور الافتراضية للمسؤول: <span class="text-yellow-400 font-mono font-bold">admin123</span>
+                </p>
+            </form>
+        </div>
+    </div>
+
+    <!-- CHANGE PASSWORD MODAL (For Employee & Admin) -->
+    <div id="password-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-navy-900 border border-indigo-500/40 rounded-2xl w-full max-w-lg p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-5 h-5 text-indigo-400"></i>
+                    إدارة وتغيير كلمات المرور
+                </h3>
+                <button onclick="closeModal('password-modal')" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Admin Modal Tabs -->
+            <div id="pass-admin-tabs" class="hidden grid grid-cols-2 gap-2 bg-navy-950 p-1 rounded-xl border border-slate-800 mb-4">
+                <button id="pass-tab-self" onclick="switchPassTab('self')" class="py-2 rounded-lg text-xs font-bold bg-indigo-500 text-white transition">
+                    تغيير كلمة مرور Admin
+                </button>
+                <button id="pass-tab-emps" onclick="switchPassTab('emps')" class="py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">
+                    إدارة كلمات مرور الموظفين
+                </button>
+            </div>
+
+            <!-- Change Own Password Form -->
+            <form id="change-own-pass-form" onsubmit="handleChangeOwnPassword(event)" class="space-y-3">
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">كلمة المرور الحالية:</label>
+                    <input type="password" id="old-pass-input" required class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:border-indigo-400 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">كلمة المرور الجديدة:</label>
+                    <input type="password" id="new-pass-input" required minlength="3" class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:border-indigo-400 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">تأكيد كلمة المرور الجديدة:</label>
+                    <input type="password" id="confirm-pass-input" required minlength="3" class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:border-indigo-400 focus:outline-none">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('password-modal')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold">إلغاء</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-bold">حفظ كلمة المرور</button>
+                </div>
+            </form>
+
+            <!-- Admin: Manage Employees Passwords -->
+            <div id="manage-emps-pass-panel" class="hidden space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <input type="text" id="pass-emp-search" oninput="renderEmpPasswordList()" placeholder="بحث عن موظف..." class="flex-1 bg-navy-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:border-cyan-500 focus:outline-none">
+                    <button onclick="resetAllEmployeePasswords()" class="px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 text-xs font-bold transition whitespace-nowrap">
+                        إعادة تعيين الكل للـ ID
+                    </button>
+                </div>
+                <div id="emp-passwords-list" class="max-h-72 overflow-y-auto divide-y divide-slate-800 border border-slate-800 rounded-xl bg-navy-950/60"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Quick Status Picker Popover -->
+    <div id="status-picker" class="hidden fixed z-50 bg-navy-900 border border-cyan-500/50 rounded-2xl shadow-2xl p-3 w-72 backdrop-blur-md">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
+            <div>
+                <p id="picker-emp-name" class="text-xs font-bold text-white truncate max-w-[200px]"></p>
+                <p id="picker-date" class="text-[11px] text-cyan-400 font-mono"></p>
+            </div>
+            <button onclick="closeStatusPicker()" class="text-slate-400 hover:text-white p-1">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+        <div id="picker-options" class="grid grid-cols-2 gap-1.5"></div>
+        <button onclick="applyStatus('')" class="mt-2 w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">
+            مسح الحالة (فارغ)
+        </button>
+    </div>
+
+    <!-- Modal: Add Employee -->
+    <div id="employee-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-navy-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i data-lucide="user-plus" class="w-5 h-5 text-cyan-400"></i>
+                    إضافة موظف جديد
+                </h3>
+                <button onclick="closeModal('employee-modal')" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="saveNewEmployee(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">الرقم الوظيفي (ID)</label>
+                    <input type="text" id="new-emp-id" required placeholder="مثال: 40012" class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">اسم الموظف</label>
+                    <input type="text" id="new-emp-name" required placeholder="الاسم بالكامل" class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1 font-semibold">الرصيد السنوي الأساسي</label>
+                        <input type="number" id="new-emp-allowance" value="31" required class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1 font-semibold">مرحل من السنة السابقة</label>
+                        <input type="number" id="new-emp-carryover" value="0" required class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('employee-modal')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold">إلغاء</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-navy-950 text-sm font-bold">حفظ الموظف</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Custom Date Range Export -->
+    <div id="export-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-navy-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i data-lucide="file-down" class="w-5 h-5 text-yellow-400"></i>
+                    تصدير تقرير إكسل (من / إلى)
+                </h3>
+                <button onclick="closeModal('export-modal')" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 mb-4">اختر الفترة الزمنية المطلوبة ليتم تصدير ملف إكسل شامل يحتوي على الإجماليات وتفاصيل كل يوم لكل موظف.</p>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">من تاريخ:</label>
+                    <input type="date" id="export-from" class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1 font-semibold">إلى تاريخ:</label>
+                    <input type="date" id="export-to" class="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('export-modal')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold">إلغاء</button>
+                    <button type="button" onclick="executeRangeExport()" class="px-5 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-navy-950 text-sm font-bold flex items-center gap-1.5">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        تصدير الآن
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed bottom-5 left-5 z-50 bg-navy-800 border border-cyan-500 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-sm font-semibold transition-all">
+        <i data-lucide="check-circle-2" class="w-5 h-5 text-cyan-400 shrink-0"></i>
+        <span id="toast-msg"></span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. CONSTANTS, STATUSES & PRELOADED EMPLOYEES
+        // ==========================================
+        const STATUSES = [
+            { code: 'Attend', label: 'حضور', short: 'A', bg: 'bg-emerald-600/85', text: 'text-white', border: 'border-emerald-400/50' },
+            { code: 'OFF', label: 'إجازة أسبوعية', short: 'OFF', bg: 'bg-slate-700', text: 'text-slate-200', border: 'border-slate-500/40' },
+            { code: 'Annual', label: 'إجازة سنوية', short: 'AN', bg: 'bg-blue-600', text: 'text-white', border: 'border-blue-400' },
+            { code: 'Public', label: 'إجازة رسمية', short: 'PUB', bg: 'bg-purple-600', text: 'text-white', border: 'border-purple-400' },
+            { code: 'Public WD', label: 'عمل في رسمي ⭐', short: 'PWD', bg: 'bg-yellow-400', text: 'text-navy-950 font-extrabold glow-yellow', border: 'border-yellow-200' },
+            { code: 'Cancel OFF', label: 'إلغاء راحة', short: 'CO', bg: 'bg-orange-500', text: 'text-white', border: 'border-orange-300' },
+            { code: 'Sick', label: 'مرضي', short: 'SK', bg: 'bg-red-600', text: 'text-white', border: 'border-red-400' },
+            { code: 'Maternaty', label: 'وضع / أمومة', short: 'MAT', bg: 'bg-pink-600', text: 'text-white', border: 'border-pink-400' },
+            { code: 'Death', label: 'حالة وفاة', short: 'DTH', bg: 'bg-rose-950', text: 'text-rose-200', border: 'border-rose-700' },
+            { code: 'Christian Public', label: 'رسمي مسيحي', short: 'CP', bg: 'bg-indigo-600', text: 'text-white', border: 'border-indigo-400' },
+            { code: 'Cancel Christian Public', label: 'إلغاء رسمي مسيحي', short: 'CCP', bg: 'bg-violet-500', text: 'text-white', border: 'border-violet-300' }
+        ];
+
+        const STATUS_MAP = {};
+        STATUSES.forEach(s => STATUS_MAP[s.code] = s);
+
+        const PRELOADED_EMPLOYEES = [
+            { id: '9549', name: 'Mohamed Magdy Abdelsalam Farag Darwish' },
+            { id: '15432', name: 'Rahma Saad Ahmed Hassan' },
+            { id: '6424', name: 'Farouk Hussein Hussein Abdou' },
+            { id: '10084', name: 'Ahmed Moustafa Mohamed Sayed Galal' },
+            { id: '12716', name: 'Reham Samir Ahmed Mohamed' },
+            { id: '9209', name: 'Mahmoud Gamal Hussien Seddik' },
+            { id: '12140', name: 'Ahmed sayed refaat ahmed' },
+            { id: '19277', name: 'Fady Ayoub Adly Ibrahim' },
+            { id: '19707', name: 'Nourhan Gamal Mohammed Mohammed' },
+            { id: '25791', name: 'Nour Youssef Ibrahim Youssef Esaa' },
+            { id: '19269', name: 'Sara Ibrahim Eraky Ibrahim shaaban' },
+            { id: '18732', name: 'Mai Safwat Ahmed Saleh' },
+            { id: '19416', name: 'Elham Sayed Mohamed Ahmed' },
+            { id: '19159', name: 'Mahmoud Magdy Mahmoud salah' },
+            { id: '23081', name: 'Mostafa Reda Hassan' },
+            { id: '38189', name: 'Walid Ramdan Ibrahim' },
+            { id: '36592', name: 'Khaled Fouad Khaled Ali' },
+            { id: '35109', name: 'Mohamed Hassan Mohamed Khalil' },
+            { id: '18735', name: 'Youmna Adel Tolba Mohamed' },
+            { id: '11905', name: 'Bassem Korashy Boles Youssef' },
+            { id: '26196', name: 'Reem Saad Mohamed Ibrahim' },
+            { id: '18541', name: 'Ola Hamed Ibrahim Awad' },
+            { id: '32325', name: 'Islam Mohamed Mohamed Mohamed Ali' }
+        ];
+
+        const ARABIC_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+        const ARABIC_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+        const STORAGE_KEY = 'attendance_team_2026_v3';
+        const SESSION_KEY = 'attendance_team_session_v3';
+        const DEFAULT_ADMIN_PASS = 'admin123';
+
+        let appState = {
+            currentTab: 'schedule',
+            selectedYear: 2026,
+            selectedMonth: 0,
+            years: [2025, 2026, 2027, 2028, 2029, 2030],
+            employees: [],
+            attendance: {},
+            balances: {},
+            passwords: {
+                admin: DEFAULT_ADMIN_PASS,
+                employees: {} // { [empId]: customPassword }
+            }
+        };
+
+        let currentUser = { role: null, empId: null, empName: null };
+        let activeCell = { empId: null, dateStr: null };
+
+        // ==========================================
+        // 2. NORMALIZE STATUS SPELLINGS ON IMPORT
+        // ==========================================
+        function normalizeStatus(raw) {
+            if (raw === null || raw === undefined) return '';
+            const s = String(raw).trim();
+            if (!s) return '';
+            const lower = s.toLowerCase().replace(/\s+/g, ' ');
+
+            if (lower === 'attend' || lower === 'a') return 'Attend';
+            if (lower === 'off' || lower === 'day-off' || lower === 'day off' || lower === 'dayoff') return 'OFF';
+            if (lower === 'annual' || lower === 'an') return 'Annual';
+            if (lower === 'public' || lower === 'pub') return 'Public';
+            if (lower === 'public wd' || lower === 'publicwd' || lower === 'pwd') return 'Public WD';
+            if (lower === 'cancel off' || lower === 'canceloff' || lower === 'co') return 'Cancel OFF';
+            if (lower === 'sick' || lower === 'sk') return 'Sick';
+            if (lower === 'maternaty' || lower === 'maternity' || lower === 'mat') return 'Maternaty';
+            if (lower === 'death' || lower === 'dth') return 'Death';
+            if (lower === 'christian public' || lower === 'cp') return 'Christian Public';
+            if (lower === 'cancel christian public' || lower === 'ccp') return 'Cancel Christian Public';
+
+            return s; // Preserve any custom label
+        }
+
+        // ==========================================
+        // 3. INITIALIZATION & STORAGE
+        // ==========================================
+        function initApp() {
+            loadState();
+            loadSession();
+            renderYearSelect();
+            renderMonthTabs();
+            populateDashboardMonthSelect();
+            populateLoginEmployeeSelect();
+            renderLegend();
+            renderPickerOptions();
+            setDefaultExportDates();
+            updateUIForRole();
+            renderCurrentView();
+            lucide.createIcons();
+
+            // Trigger Real-Time Cloud Sync if Firebase module is loaded
+            if (window.initCloudSync) {
+                window.initCloudSync();
+            }
+
+            if (!currentUser.role) {
+                openLoginModal(true);
+            }
+
+            document.addEventListener('click', (e) => {
+                const picker = document.getElementById('status-picker');
+                if (!picker.classList.contains('hidden') && !picker.contains(e.target) && !e.target.closest('.day-cell')) {
+                    closeStatusPicker();
+                }
+            });
+        }
+
+        function seedTeam2026Data() {
+            appState.employees = PRELOADED_EMPLOYEES.map(emp => ({ ...emp }));
+            appState.attendance = {};
+            appState.balances = { 2026: {} };
+            appState.employees.forEach(emp => {
+                appState.balances[2026][emp.id] = { allowance: 31, carryover: 0 };
+            });
+        }
+
+        function loadState() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    appState = {
+                        ...appState,
+                        ...parsed,
+                        passwords: {
+                            admin: (parsed.passwords && parsed.passwords.admin) ? parsed.passwords.admin : DEFAULT_ADMIN_PASS,
+                            employees: (parsed.passwords && parsed.passwords.employees) ? parsed.passwords.employees : {}
+                        }
+                    };
+                    return;
+                } catch (e) {
+                    console.error('Error loading state:', e);
+                }
+            }
+            seedTeam2026Data();
+            saveState();
+        }
+
+        function saveState() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            if (window.pushStateToCloud) {
+                window.pushStateToCloud(appState);
+            }
+        }
+
+        // ==========================================
+        // 4. PASSWORD HELPERS & AUTHENTICATION
+        // ==========================================
+        function getAdminPassword() {
+            return (appState.passwords && appState.passwords.admin) ? appState.passwords.admin : DEFAULT_ADMIN_PASS;
+        }
+
+        function getEmployeePassword(empId) {
+            if (appState.passwords && appState.passwords.employees && appState.passwords.employees[empId]) {
+                return appState.passwords.employees[empId];
+            }
+            return String(empId); // Default password = Employee ID
+        }
+
+        function loadSession() {
+            const saved = sessionStorage.getItem(SESSION_KEY);
+            if (saved) {
+                try { currentUser = JSON.parse(saved); } catch (e) {}
+            }
+        }
+
+        function saveSession() {
+            sessionStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+        }
+
+        function populateLoginEmployeeSelect() {
+            const sel = document.getElementById('login-emp-select');
+            sel.innerHTML = `<option value="">-- اختر موظف --</option>` +
+                appState.employees.map(e => `<option value="${e.id}">${e.id} - ${e.name}</option>`).join('');
+        }
+
+        function openLoginModal(force = false) {
+            populateLoginEmployeeSelect();
+            const closeBtn = document.getElementById('close-login-btn');
+            if (force && !currentUser.role) {
+                closeBtn.classList.add('hidden');
+            } else {
+                closeBtn.classList.remove('hidden');
+            }
+            document.getElementById('login-modal').classList.remove('hidden');
+        }
+
+        function setLoginMode(mode) {
+            const tabEmp = document.getElementById('role-tab-emp');
+            const tabAdmin = document.getElementById('role-tab-admin');
+            const formEmp = document.getElementById('login-form-emp');
+            const formAdmin = document.getElementById('login-form-admin');
+
+            if (mode === 'employee') {
+                tabEmp.className = 'py-2 rounded-lg text-sm font-bold bg-cyan-500 text-navy-950 transition';
+                tabAdmin.className = 'py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white transition';
+                formEmp.classList.remove('hidden');
+                formAdmin.classList.add('hidden');
+            } else {
+                tabAdmin.className = 'py-2 rounded-lg text-sm font-bold bg-yellow-400 text-navy-950 transition';
+                tabEmp.className = 'py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white transition';
+                formAdmin.classList.remove('hidden');
+                formEmp.classList.add('hidden');
+            }
+        }
+
+        function handleEmployeeLogin(e) {
+            e.preventDefault();
+            const enteredId = document.getElementById('login-emp-id').value.trim();
+            const enteredPass = document.getElementById('login-emp-pass').value;
+            const emp = appState.employees.find(x => String(x.id) === enteredId);
+            if (!emp) {
+                showToast('رقم الموظف غير موجود! تأكد من اختيار اسمك أو كتابة الـ ID الصحيح.');
+                return;
+            }
+            const realPass = getEmployeePassword(emp.id);
+            if (enteredPass !== realPass) {
+                showToast('كلمة المرور غير صحيحة!');
+                return;
+            }
+            currentUser = { role: 'employee', empId: emp.id, empName: emp.name };
+            saveSession();
+            document.getElementById('login-emp-pass').value = '';
+            closeModal('login-modal');
+            updateUIForRole();
+            renderCurrentView();
+            showToast(`أهلاً بك ${emp.name}`);
+        }
+
+        function handleAdminLogin(e) {
+            e.preventDefault();
+            const pass = document.getElementById('login-admin-pass').value;
+            if (pass !== getAdminPassword()) {
+                showToast('كلمة مرور المسؤول غير صحيحة!');
+                return;
+            }
+            currentUser = { role: 'admin', empId: null, empName: 'Admin' };
+            saveSession();
+            document.getElementById('login-admin-pass').value = '';
+            closeModal('login-modal');
+            updateUIForRole();
+            renderCurrentView();
+            showToast('تم الدخول بصلاحيات المسؤول (Admin)');
+        }
+
+        function logout() {
+            currentUser = { role: null, empId: null, empName: null };
+            sessionStorage.removeItem(SESSION_KEY);
+            document.getElementById('only-my-row-checkbox').checked = false;
+            updateUIForRole();
+            renderCurrentView();
+            openLoginModal(true);
+        }
+
+        function canEditEmployee(empId) {
+            if (currentUser.role === 'admin') return true;
+            if (currentUser.role === 'employee' && String(currentUser.empId) === String(empId)) return true;
+            return false;
+        }
+
+        function updateUIForRole() {
+            const banner = document.getElementById('role-banner');
+            const bannerInner = document.getElementById('role-banner-inner');
+            const bannerText = document.getElementById('role-banner-text');
+            const authBtnText = document.getElementById('auth-btn-text');
+            const onlyMyRowWrap = document.getElementById('only-my-row-wrap');
+            const btnChangePass = document.getElementById('btn-change-pass');
+            const adminEls = document.querySelectorAll('.admin-only');
+
+            if (currentUser.role === 'admin') {
+                banner.classList.remove('hidden');
+                bannerInner.className = 'rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold flex flex-wrap items-center justify-between gap-2 border bg-yellow-400/10 border-yellow-400/40 text-yellow-300';
+                bannerText.textContent = 'أنت مسجل الدخول كـ مسؤول (Admin) — لديك صلاحية كاملة لإدارة الموظفين وكلمات المرور وملفات الإكسل.';
+                authBtnText.textContent = 'Admin (تبديل)';
+                btnChangePass.classList.remove('hidden');
+                onlyMyRowWrap.classList.add('hidden');
+                adminEls.forEach(el => el.classList.remove('hidden'));
+                if (appState.currentTab !== 'annual') {
+                    document.getElementById('carryover-btn').classList.add('hidden');
+                }
+            } else if (currentUser.role === 'employee') {
+                banner.classList.remove('hidden');
+                bannerInner.className = 'rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold flex flex-wrap items-center justify-between gap-2 border bg-cyan-500/10 border-cyan-500/40 text-cyan-300';
+                bannerText.textContent = `أنت مسجل الدخول كـ [${currentUser.empName}] — يمكنك تعديل بياناتك فقط.`;
+                authBtnText.textContent = `${currentUser.empId} (تبديل)`;
+                btnChangePass.classList.remove('hidden');
+                onlyMyRowWrap.classList.remove('hidden');
+                onlyMyRowWrap.classList.add('flex');
+                adminEls.forEach(el => el.classList.add('hidden'));
+            } else {
+                banner.classList.add('hidden');
+                btnChangePass.classList.add('hidden');
+                authBtnText.textContent = 'تسجيل الدخول';
+                onlyMyRowWrap.classList.add('hidden');
+                adminEls.forEach(el => el.classList.add('hidden'));
+            }
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 5. CHANGE PASSWORD MODAL LOGIC
+        // ==========================================
+        function openPasswordModal() {
+            if (!currentUser.role) return;
+            document.getElementById('old-pass-input').value = '';
+            document.getElementById('new-pass-input').value = '';
+            document.getElementById('confirm-pass-input').value = '';
+
+            const adminTabs = document.getElementById('pass-admin-tabs');
+            if (currentUser.role === 'admin') {
+                adminTabs.classList.remove('hidden');
+                switchPassTab('self');
+            } else {
+                adminTabs.classList.add('hidden');
+                document.getElementById('change-own-pass-form').classList.remove('hidden');
+                document.getElementById('manage-emps-pass-panel').classList.add('hidden');
+            }
+            document.getElementById('password-modal').classList.remove('hidden');
+        }
+
+        function switchPassTab(tab) {
+            const tabSelf = document.getElementById('pass-tab-self');
+            const tabEmps = document.getElementById('pass-tab-emps');
+            const formSelf = document.getElementById('change-own-pass-form');
+            const panelEmps = document.getElementById('manage-emps-pass-panel');
+
+            if (tab === 'self') {
+                tabSelf.className = 'py-2 rounded-lg text-xs font-bold bg-indigo-500 text-white transition';
+                tabEmps.className = 'py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition';
+                formSelf.classList.remove('hidden');
+                panelEmps.classList.add('hidden');
+            } else {
+                tabEmps.className = 'py-2 rounded-lg text-xs font-bold bg-indigo-500 text-white transition';
+                tabSelf.className = 'py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition';
+                panelEmps.classList.remove('hidden');
+                formSelf.classList.add('hidden');
+                renderEmpPasswordList();
+            }
+        }
+
+        function handleChangeOwnPassword(e) {
+            e.preventDefault();
+            const oldPass = document.getElementById('old-pass-input').value;
+            const newPass = document.getElementById('new-pass-input').value;
+            const confirmPass = document.getElementById('confirm-pass-input').value;
+
+            if (newPass !== confirmPass) {
+                showToast('كلمة المرور الجديدة وتأكيدها غير متطابقين!');
+                return;
+            }
+
+            if (currentUser.role === 'admin') {
+                if (oldPass !== getAdminPassword()) {
+                    showToast('كلمة مرور Admin الحالية غير صحيحة!');
+                    return;
+                }
+                appState.passwords.admin = newPass;
+                saveState();
+                closeModal('password-modal');
+                showToast('تم تغيير كلمة مرور Admin بنجاح!');
+            } else if (currentUser.role === 'employee') {
+                if (oldPass !== getEmployeePassword(currentUser.empId)) {
+                    showToast('كلمة المرور الحالية غير صحيحة!');
+                    return;
+                }
+                appState.passwords.employees[currentUser.empId] = newPass;
+                saveState();
+                closeModal('password-modal');
+                showToast('تم تغيير كلمة المرور الخاصة بك بنجاح!');
+            }
+        }
+
+        function renderEmpPasswordList() {
+            const q = (document.getElementById('pass-emp-search').value || '').trim().toLowerCase();
+            const list = document.getElementById('emp-passwords-list');
+            const filtered = appState.employees.filter(e =>
+                !q || e.name.toLowerCase().includes(q) || String(e.id).toLowerCase().includes(q)
+            );
+
+            list.innerHTML = filtered.map(emp => {
+                const isCustom = !!(appState.passwords.employees && appState.passwords.employees[emp.id]);
+                return `<div class="p-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0">
+                        <p class="font-bold text-white truncate">${emp.id} - ${emp.name}</p>
+                        <p class="text-[10px] ${isCustom ? 'text-yellow-400' : 'text-slate-400'}">${isCustom ? 'كلمة مرور مخصصة' : 'الافتراضية (نفس الـ ID)'}</p>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <input type="text" id="set-pass-${emp.id}" placeholder="جديدة..." class="w-24 bg-navy-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:border-cyan-500 focus:outline-none">
+                        <button onclick="adminSetEmployeePassword('${emp.id}')" class="px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-300 font-bold transition">حفظ</button>
+                        <button onclick="adminResetEmployeePassword('${emp.id}')" title="إعادة تعيين للـ ID" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold transition">↺</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function adminSetEmployeePassword(empId) {
+            if (currentUser.role !== 'admin') return;
+            const input = document.getElementById(`set-pass-${empId}`);
+            const newPass = (input.value || '').trim();
+            if (newPass.length < 3) {
+                showToast('أدخل كلمة مرور من 3 أحرف على الأقل.');
+                return;
+            }
+            appState.passwords.employees[empId] = newPass;
+            saveState();
+            input.value = '';
+            renderEmpPasswordList();
+            showToast(`تم تحديث كلمة مرور الموظف ${empId}`);
+        }
+
+        function adminResetEmployeePassword(empId) {
+            if (currentUser.role !== 'admin') return;
+            delete appState.passwords.employees[empId];
+            saveState();
+            renderEmpPasswordList();
+            showToast(`تمت إعادة كلمة مرور الموظف ${empId} إلى الافتراضية (ID)`);
+        }
+
+        function resetAllEmployeePasswords() {
+            if (currentUser.role !== 'admin') return;
+            appState.passwords.employees = {};
+            saveState();
+            renderEmpPasswordList();
+            showToast('تمت إعادة تعيين كلمات مرور جميع الموظفين إلى رقمهم الوظيفي (ID)');
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = message;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 4000);
+        }
+
+        // ==========================================
+        // 6. NAVIGATION, YEAR & MONTH TABS
+        // ==========================================
+        function switchTab(tab) {
+            appState.currentTab = tab;
+            const tabSchedule = document.getElementById('tab-schedule');
+            const tabAnnual = document.getElementById('tab-annual');
+            const tabDashboard = document.getElementById('tab-dashboard');
+            const viewSchedule = document.getElementById('view-schedule');
+            const viewAnnual = document.getElementById('view-annual');
+            const viewDashboard = document.getElementById('view-dashboard');
+            const monthTabsWrap = document.getElementById('month-tabs-wrap');
+            const carryoverBtn = document.getElementById('carryover-btn');
+
+            const inactiveCls = 'flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white';
+            const activeCls = 'flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all bg-cyan-500 text-navy-950 shadow-md';
+
+            tabSchedule.className = inactiveCls;
+            tabAnnual.className = inactiveCls;
+            tabDashboard.className = inactiveCls;
+            viewSchedule.classList.add('hidden');
+            viewAnnual.classList.add('hidden');
+            viewDashboard.classList.add('hidden');
+            monthTabsWrap.classList.add('hidden');
+            carryoverBtn.classList.add('hidden');
+
+            if (tab === 'schedule') {
+                tabSchedule.className = activeCls;
+                viewSchedule.classList.remove('hidden');
+                monthTabsWrap.classList.remove('hidden');
+            } else if (tab === 'annual') {
+                tabAnnual.className = activeCls;
+                viewAnnual.classList.remove('hidden');
+                if (currentUser.role === 'admin') carryoverBtn.classList.remove('hidden');
+                document.getElementById('next-year-label').textContent = Number(appState.selectedYear) + 1;
+            } else {
+                tabDashboard.className = activeCls;
+                viewDashboard.classList.remove('hidden');
+            }
+            renderCurrentView();
+        }
+
+        function renderYearSelect() {
+            const select = document.getElementById('year-select');
+            appState.years.sort((a, b) => a - b);
+            select.innerHTML = appState.years.map(y =>
+                `<option value="${y}" class="bg-navy-900" ${y == appState.selectedYear ? 'selected' : ''}>${y}</option>`
+            ).join('');
+        }
+
+        function renderMonthTabs() {
+            const wrap = document.getElementById('month-tabs-wrap');
+            wrap.innerHTML = ARABIC_MONTHS.map((name, idx) => {
+                const active = idx === appState.selectedMonth;
+                return `<button onclick="changeMonth(${idx})" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                    active
+                        ? 'bg-yellow-400 text-navy-950 shadow-md'
+                        : 'bg-navy-950 text-slate-300 border border-slate-800 hover:border-cyan-500/50 hover:text-white'
+                }">${name}</button>`;
+            }).join('');
+        }
+
+        function changeYear(year) {
+            appState.selectedYear = Number(year);
+            document.getElementById('next-year-label').textContent = appState.selectedYear + 1;
+            document.getElementById('annual-title-year').textContent = appState.selectedYear;
+            setDefaultExportDates();
+            renderCurrentView();
+        }
+
+        function changeMonth(month) {
+            appState.selectedMonth = Number(month);
+            renderMonthTabs();
+            setDefaultExportDates();
+            renderCurrentView();
+        }
+
+        function promptAddYear() {
+            if (currentUser.role !== 'admin') return;
+            const input = prompt('أدخل السنة الجديدة (مثال: 2031):');
+            if (!input) return;
+            const year = parseInt(input.trim(), 10);
+            if (isNaN(year) || year < 2000 || year > 2100) return;
+            if (!appState.years.includes(year)) {
+                appState.years.push(year);
+                saveState();
+                renderYearSelect();
+            }
+            changeYear(year);
+            showToast(`تم التبديل إلى سنة ${year}`);
+        }
+
+        function setDefaultExportDates() {
+            const y = appState.selectedYear;
+            const m = appState.selectedMonth;
+            const lastDay = new Date(y, m + 1, 0).getDate();
+            document.getElementById('export-from').value = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+            document.getElementById('export-to').value = `${y}-${String(m + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+        }
+
+        function renderCurrentView() {
+            if (appState.currentTab === 'schedule') {
+                renderScheduleTable();
+            } else if (appState.currentTab === 'annual') {
+                renderAnnualTable();
+            } else {
+                renderDashboardTable();
+            }
+            renderStatsCards();
+        }
+
+        function getFilteredEmployees() {
+            const q = document.getElementById('search-input').value.trim().toLowerCase();
+            const onlyMine = document.getElementById('only-my-row-checkbox').checked;
+
+            return appState.employees.filter(e => {
+                if (onlyMine && currentUser.role === 'employee' && String(e.id) !== String(currentUser.empId)) {
+                    return false;
+                }
+                if (!q) return true;
+                return e.name.toLowerCase().includes(q) || String(e.id).toLowerCase().includes(q);
+            });
+        }
+
+        // ==========================================
+        // 7. LEGEND & STATS CARDS
+        // ==========================================
+        function renderLegend() {
+            const container = document.getElementById('legend-container');
+            container.innerHTML = STATUSES.map(s => `
+                <div class="flex items-center gap-1.5 bg-navy-950 border border-slate-800 rounded-lg px-2 py-1">
+                    <span class="min-w-[20px] h-4 px-1 rounded flex items-center justify-center text-[9px] font-bold ${s.bg} ${s.text}">${s.short}</span>
+                    <span class="text-slate-300 font-medium">${s.code}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderStatsCards() {
+            const container = document.getElementById('stats-cards');
+            const totalEmp = appState.employees.length;
+            const y = appState.selectedYear;
+            const m = appState.selectedMonth;
+
+            if (appState.currentTab === 'schedule') {
+                const daysInMonth = new Date(y, m + 1, 0).getDate();
+                let publicWDCount = 0, annualMonthCount = 0, sickMonthCount = 0;
+
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const ds = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                    const rec = appState.attendance[ds] || {};
+                    Object.values(rec).forEach(st => {
+                        if (st === 'Public WD') publicWDCount++;
+                        if (st === 'Annual') annualMonthCount++;
+                        if (st === 'Sick') sickMonthCount++;
+                    });
+                }
+
+                container.innerHTML = `
+                    <div class="bg-navy-900 border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg">
+                        <div class="w-10 h-10 rounded-xl bg-cyan-500/15 flex items-center justify-center text-cyan-400"><i data-lucide="users" class="w-5 h-5"></i></div>
+                        <div><p class="text-[11px] text-slate-400">إجمالي الموظفين</p><p class="text-xl font-extrabold text-white">${totalEmp}</p></div>
+                    </div>
+                    <div class="bg-navy-900 border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg">
+                        <div class="w-10 h-10 rounded-xl bg-yellow-400/15 flex items-center justify-center text-yellow-400"><i data-lucide="star" class="w-5 h-5"></i></div>
+                        <div><p class="text-[11px] text-slate-400">عمل في رسمي (${ARABIC_MONTHS[m]})</p><p class="text-xl font-extrabold text-yellow-400">${publicWDCount}</p></div>
+                    </div>
+                    <div class="bg-navy-900 border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg">
+                        <div class="w-10 h-10 rounded-xl bg-blue-500/15 flex items-center justify-center text-blue-400"><i data-lucide="plane-takeoff" class="w-5 h-5"></i></div>
+                        <div><p class="text-[11px] text-slate-400">أيام Annual هذا الشهر</p><p class="text-xl font-extrabold text-blue-400">${annualMonthCount}</p></div>
+                    </div>
+                    <div class="bg-navy-900 border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg">
+                        <div class="w-10 h-10 rounded-xl bg-red-500/15 flex items-center justify-center text-red-400"><i data-lucide="thermometer" class="w-5 h-5"></i></div>
+                        <div><p class="text-[11px] text-slate-400">حالات مرضي هذا الشهر</p><p class="text-xl font-extrabold text-red-400">${sickMonthCount}</p></div>
+                    </div>
+                `;
+            } else {
+                let exceededCount = 0, totalRemaining = 0, yearPublicWD = 0;
+                appState.employees.forEach(emp => {
+                    const stats = calculateEmployeeYearStats(emp.id, y);
+                    totalRemaining += stats.remaining;
+                    yearPublicWD += stats.counts['Public WD'];
+                    if (stats.remaining < 0) exceededCount++;
+                });
+
+                container.innerHTML = `
+                    <div class="bg-navy-900 border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg">
+                        <div class="w-10 h-10 rounded-xl bg-cyan-500/15 flex items-center justify-center text-cyan-400"><i data-lucide="users" class="w-5 h-5"></i></div>
+                        <div><p class="text-[11px] text-slate-400">إجمالي الموظفين</p><p class="text-xl font-extrabold text-white">${totalEmp}</p></div>
+                    </div>
+                    <div class="bg-navy-900 border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center text-emerald-400"><i data-lucide="calendar-days" class="w-5 h-5"></i></div>
+                        <div><p class="text-[11px] text-slate-400">إجمالي المتبقي (${y})</p><p class="text-xl font-extrabold text-emerald-400">${totalRemaining}</p></div>
+                    </div>
+                    <div class="bg-navy-900 border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg">
+                        <div class="w-10 h-10 rounded-xl bg-yellow-400/15 flex items-center justify-center text-yellow-400"><i data-lucide="award" class="w-5 h-5"></i></div>
+                        <div><p class="text-[11px] text-slate-400">إجمالي Public WD السنوي</p><p class="text-xl font-extrabold text-yellow-400">${yearPublicWD}</p></div>
+                    </div>
+                    <div class="bg-navy-900 border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg">
+                        <div class="w-10 h-10 rounded-xl bg-red-500/15 flex items-center justify-center text-red-400"><i data-lucide="alert-triangle" class="w-5 h-5"></i></div>
+                        <div><p class="text-[11px] text-slate-400">موظفين تجاوزوا الرصيد</p><p class="text-xl font-extrabold ${exceededCount > 0 ? 'text-red-400' : 'text-slate-300'}">${exceededCount}</p></div>
+                    </div>
+                `;
+            }
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 8. MONTHLY SCHEDULE TABLE (WITH RBAC LOCK)
+        // ==========================================
+        function renderScheduleTable() {
+            const thead = document.getElementById('schedule-thead');
+            const tbody = document.getElementById('schedule-tbody');
+            const y = appState.selectedYear;
+            const m = appState.selectedMonth;
+            const daysInMonth = new Date(y, m + 1, 0).getDate();
+            const employees = getFilteredEmployees();
+
+            let thHtml = `<tr class="text-slate-300 border-b border-slate-700">
+                <th class="sticky-header-1 py-3 px-2 min-w-[85px] border-l border-slate-700">الرقم</th>
+                <th class="sticky-header-2 py-3 px-3 min-w-[240px] text-right border-l border-slate-700">اسم الموظف</th>`;
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dow = new Date(y, m, d).getDay();
+                const isWeekend = (dow === 5 || dow === 6);
+                thHtml += `<th class="py-2 px-1 min-w-[44px] border-l border-slate-800 ${isWeekend ? 'bg-slate-800/90 text-yellow-400' : ''}">
+                    <div class="text-[11px] font-extrabold">${d}</div>
+                    <div class="text-[9px] font-normal opacity-80">${ARABIC_DAYS[dow].slice(0, 4)}</div>
+                </th>`;
+            }
+            thHtml += `<th class="py-2 px-2 bg-emerald-950/60 text-emerald-300 min-w-[48px] border-l border-slate-700">حضور</th>
+                <th class="py-2 px-2 bg-blue-950/60 text-blue-300 min-w-[48px] border-l border-slate-700">Annual</th>
+                <th class="py-2 px-2 bg-yellow-950/60 text-yellow-300 min-w-[50px]">PWD</th>
+            </tr>`;
+            thead.innerHTML = thHtml;
+
+            if (employees.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="${daysInMonth + 5}" class="py-10 text-slate-400 text-sm">لا يوجد موظفين مطابقين للبحث</td></tr>`;
+                return;
+            }
+
+            let tbHtml = '';
+            employees.forEach(emp => {
+                const isEditable = canEditEmployee(emp.id);
+                const isMyRow = currentUser.role === 'employee' && String(currentUser.empId) === String(emp.id);
+                let attendCount = 0, annualCount = 0, pwdCount = 0;
+
+                tbHtml += `<tr class="${isMyRow ? 'bg-cyan-500/10 ring-1 ring-inset ring-cyan-500/40' : 'hover:bg-slate-800/40'} transition">
+                    <td class="sticky-col-1 py-2 px-2 font-mono ${isMyRow ? 'text-yellow-400' : 'text-cyan-400'} font-bold border-l border-slate-800">${emp.id}</td>
+                    <td class="sticky-col-2 py-2 px-3 text-right font-semibold text-white border-l border-slate-800 whitespace-nowrap flex items-center justify-between gap-2">
+                        <span class="truncate flex items-center gap-1.5" title="${emp.name}">
+                            ${!isEditable ? '<i data-lucide="lock" class="w-3 h-3 text-slate-500 shrink-0"></i>' : ''}
+                            ${emp.name}
+                        </span>
+                        ${currentUser.role === 'admin' ? `<button onclick="deleteEmployee('${emp.id}')" title="حذف الموظف" class="text-slate-600 hover:text-red-400 transition shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
+                    </td>`;
+
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const ds = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                    const status = (appState.attendance[ds] && appState.attendance[ds][emp.id]) || '';
+                    const stObj = STATUS_MAP[status];
+
+                    if (status === 'Attend') attendCount++;
+                    if (status === 'Annual') annualCount++;
+                    if (status === 'Public WD') pwdCount++;
+
+                    const cellClass = stObj
+                        ? `${stObj.bg} ${stObj.text} border ${stObj.border}`
+                        : (status ? 'bg-slate-800 text-slate-200 border border-slate-600' : 'bg-navy-950/60 text-slate-600 border border-slate-800/60');
+                    const cellText = stObj ? stObj.short : (status ? status.slice(0, 3).toUpperCase() : '-');
+                    const lockStyle = isEditable ? 'day-cell-editable cursor-pointer' : 'opacity-65 cursor-not-allowed';
+
+                    tbHtml += `<td class="p-0.5 border-l border-slate-800/60">
+                        <div onclick="openStatusPicker(event, '${emp.id}', '${ds}')" title="${emp.name} | ${ds} | ${status || 'فارغ'} ${!isEditable ? '(للعرض فقط)' : ''}" class="day-cell ${lockStyle} rounded-md h-8 flex items-center justify-center text-[10px] font-bold ${cellClass}">
+                            ${cellText}
+                        </div>
+                    </td>`;
+                }
+
+                tbHtml += `<td class="font-bold text-emerald-400 bg-emerald-950/20 border-l border-slate-800">${attendCount}</td>
+                    <td class="font-bold text-blue-400 bg-blue-950/20 border-l border-slate-800">${annualCount}</td>
+                    <td class="font-bold text-yellow-400 bg-yellow-950/20">${pwdCount}</td>
+                </tr>`;
+            });
+            tbody.innerHTML = tbHtml;
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 9. QUICK STATUS PICKER
+        // ==========================================
+        function renderPickerOptions() {
+            const container = document.getElementById('picker-options');
+            container.innerHTML = STATUSES.map(s => `
+                <button onclick="applyStatus('${s.code}')" class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] font-bold transition hover:brightness-110 ${s.bg} ${s.text}">
+                    <span class="truncate">${s.code}</span>
+                </button>
+            `).join('');
+        }
+
+        function openStatusPicker(event, empId, dateStr) {
+            event.stopPropagation();
+            if (!canEditEmployee(empId)) {
+                showToast('غير مسموح! يمكنك تعديل بياناتك الخاصة فقط.');
+                return;
+            }
+            activeCell = { empId, dateStr };
+            const emp = appState.employees.find(e => String(e.id) === String(empId));
+            document.getElementById('picker-emp-name').textContent = emp ? `${emp.id} - ${emp.name}` : empId;
+            document.getElementById('picker-date').textContent = dateStr;
+
+            const picker = document.getElementById('status-picker');
+            picker.classList.remove('hidden');
+
+            const rect = event.currentTarget.getBoundingClientRect();
+            const pickerW = 288, pickerH = 280;
+            let left = rect.left, top = rect.bottom + 6;
+            if (left + pickerW > window.innerWidth) left = window.innerWidth - pickerW - 12;
+            if (left < 12) left = 12;
+            if (top + pickerH > window.innerHeight) top = Math.max(12, rect.top - pickerH - 6);
+
+            picker.style.left = `${left}px`;
+            picker.style.top = `${top}px`;
+        }
+
+        function closeStatusPicker() {
+            document.getElementById('status-picker').classList.add('hidden');
+        }
+
+        function applyStatus(statusCode) {
+            const { empId, dateStr } = activeCell;
+            if (!empId || !dateStr || !canEditEmployee(empId)) return;
+
+            if (!appState.attendance[dateStr]) appState.attendance[dateStr] = {};
+            if (statusCode === '') {
+                delete appState.attendance[dateStr][empId];
+            } else {
+                appState.attendance[dateStr][empId] = statusCode;
+            }
+            saveState();
+            closeStatusPicker();
+            renderCurrentView();
+        }
+
+        // ==========================================
+        // 10. ANNUAL BALANCE TABLE
+        // ==========================================
+        function getEmpBalanceConfig(empId, year) {
+            if (!appState.balances[year]) appState.balances[year] = {};
+            if (!appState.balances[year][empId]) {
+                appState.balances[year][empId] = { allowance: 31, carryover: 0 };
+            }
+            return appState.balances[year][empId];
+        }
+
+        function calculateEmployeeYearStats(empId, year) {
+            const counts = {
+                'Attend': 0, 'OFF': 0, 'Annual': 0, 'Public': 0,
+                'Public WD': 0, 'Cancel OFF': 0, 'Sick': 0,
+                'Maternaty': 0, 'Death': 0, 'Christian Public': 0,
+                'Cancel Christian Public': 0
+            };
+            const yearPrefix = `${year}-`;
+            Object.keys(appState.attendance).forEach(dateStr => {
+                if (dateStr.startsWith(yearPrefix)) {
+                    const st = appState.attendance[dateStr][empId];
+                    if (st && counts.hasOwnProperty(st)) counts[st]++;
+                }
+            });
+            const cfg = getEmpBalanceConfig(empId, year);
+            const totalAvailable = Number(cfg.carryover) + Number(cfg.allowance);
+            const usedAnnual = counts['Annual'];
+            const remaining = totalAvailable - usedAnnual;
+            return { counts, cfg, totalAvailable, usedAnnual, remaining };
+        }
+
+        function renderAnnualTable() {
+            const tbody = document.getElementById('annual-tbody');
+            const y = appState.selectedYear;
+            document.getElementById('annual-title-year').textContent = y;
+            const employees = getFilteredEmployees();
+            const isAdmin = currentUser.role === 'admin';
+
+            tbody.innerHTML = employees.map(emp => {
+                const stats = calculateEmployeeYearStats(emp.id, y);
+                const remClass = stats.remaining < 0
+                    ? 'bg-red-500/20 text-red-400 border border-red-500/40'
+                    : (stats.remaining <= 5 ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/40' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40');
+
+                return `<tr class="hover:bg-slate-800/40 transition">
+                    <td class="py-3 px-3 text-right font-mono text-cyan-400 font-bold">${emp.id}</td>
+                    <td class="py-3 px-4 text-right font-bold text-white whitespace-nowrap">${emp.name}</td>
+                    <td class="py-2 px-2 bg-cyan-950/20">
+                        <input type="number" ${!isAdmin ? 'disabled' : ''} value="${stats.cfg.carryover}" onchange="updateBalanceField('${emp.id}', ${y}, 'carryover', this.value)"
+                            class="w-16 text-center bg-navy-950 border border-cyan-500/30 rounded-lg py-1 text-cyan-300 font-bold disabled:opacity-60">
+                    </td>
+                    <td class="py-2 px-2 bg-blue-950/20">
+                        <input type="number" ${!isAdmin ? 'disabled' : ''} value="${stats.cfg.allowance}" onchange="updateBalanceField('${emp.id}', ${y}, 'allowance', this.value)"
+                            class="w-16 text-center bg-navy-950 border border-blue-500/30 rounded-lg py-1 text-blue-300 font-bold disabled:opacity-60">
+                    </td>
+                    <td class="py-3 px-3 font-extrabold text-white text-sm">${stats.totalAvailable}</td>
+                    <td class="py-3 px-3 font-extrabold text-blue-400 text-sm">${stats.usedAnnual}</td>
+                    <td class="py-2 px-3">
+                        <span class="inline-block min-w-[48px] px-2 py-1 rounded-lg font-extrabold text-sm ${remClass}">${stats.remaining}</span>
+                    </td>
+                    <td class="py-3 px-2 font-bold text-yellow-400">${stats.counts['Public WD']}</td>
+                    <td class="py-3 px-2 text-orange-400">${stats.counts['Cancel OFF']}</td>
+                    <td class="py-3 px-2 text-red-400">${stats.counts['Sick']}</td>
+                    <td class="py-3 px-2 text-rose-300">${stats.counts['Death']}</td>
+                    <td class="py-3 px-2 text-emerald-400">${stats.counts['Attend']}</td>
+                    <td class="py-3 px-2 text-slate-400">${stats.counts['OFF']}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        function updateBalanceField(empId, year, field, value) {
+            if (currentUser.role !== 'admin') return;
+            const cfg = getEmpBalanceConfig(empId, year);
+            cfg[field] = Number(value) || 0;
+            saveState();
+            renderAnnualTable();
+            renderStatsCards();
+            showToast('تم تحديث الرصيد بنجاح');
+        }
+
+        function carryoverToNextYear() {
+            if (currentUser.role !== 'admin') return;
+            const currentY = Number(appState.selectedYear);
+            const nextY = currentY + 1;
+            if (!appState.years.includes(nextY)) {
+                appState.years.push(nextY);
+                renderYearSelect();
+            }
+            appState.employees.forEach(emp => {
+                const stats = calculateEmployeeYearStats(emp.id, currentY);
+                const nextCfg = getEmpBalanceConfig(emp.id, nextY);
+                nextCfg.carryover = stats.remaining;
+            });
+            saveState();
+            changeYear(nextY);
+            showToast(`تم ترحيل الأرصدة المتبقية من ${currentY} إلى ${nextY} بنجاح!`);
+        }
+
+        // ==========================================
+        // 11. EMPLOYEE MANAGEMENT
+        // ==========================================
+        function openAddEmployeeModal() {
+            if (currentUser.role !== 'admin') return;
+            document.getElementById('employee-modal').classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function saveNewEmployee(e) {
+            e.preventDefault();
+            if (currentUser.role !== 'admin') return;
+            const id = document.getElementById('new-emp-id').value.trim();
+            const name = document.getElementById('new-emp-name').value.trim();
+            const allowance = Number(document.getElementById('new-emp-allowance').value) || 31;
+            const carryover = Number(document.getElementById('new-emp-carryover').value) || 0;
+
+            if (appState.employees.some(emp => String(emp.id) === id)) {
+                showToast('هذا الرقم الوظيفي مسجل بالفعل!');
+                return;
+            }
+            appState.employees.push({ id, name });
+            const cfg = getEmpBalanceConfig(id, appState.selectedYear);
+            cfg.allowance = allowance;
+            cfg.carryover = carryover;
+
+            saveState();
+            populateLoginEmployeeSelect();
+            closeModal('employee-modal');
+            e.target.reset();
+            document.getElementById('new-emp-allowance').value = 31;
+            renderCurrentView();
+            showToast(`تم إضافة الموظف: ${name}`);
+        }
+
+        function deleteEmployee(empId) {
+            if (currentUser.role !== 'admin') return;
+            appState.employees = appState.employees.filter(e => String(e.id) !== String(empId));
+            saveState();
+            populateLoginEmployeeSelect();
+            renderCurrentView();
+            showToast('تم حذف الموظف');
+        }
+
+        // ==========================================
+        // 12. ACCURATE EXCEL IMPORT (Team schedule 2026.xlsx)
+        // ==========================================
+        function excelCellToDateStr(cell) {
+            if (cell instanceof Date && !isNaN(cell.getTime())) {
+                const y = cell.getFullYear();
+                const m = String(cell.getMonth() + 1).padStart(2, '0');
+                const d = String(cell.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+            }
+            if (typeof cell === 'number' && cell > 35000 && cell < 70000) {
+                // Convert Excel serial date to YYYY-MM-DD (UTC safe)
+                const epoch = Date.UTC(1899, 11, 30);
+                const dt = new Date(epoch + Math.round(cell) * 86400000);
+                const y = dt.getUTCFullYear();
+                const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+                const d = String(dt.getUTCDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+            }
+            if (typeof cell === 'string') {
+                const s = cell.trim();
+                if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+                const parsed = Date.parse(s);
+                if (!isNaN(parsed) && /\d{4}/.test(s)) {
+                    const dt = new Date(parsed);
+                    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+                }
+            }
+            return null;
+        }
+
+        function handleExcelImport(event) {
+            if (currentUser.role !== 'admin') {
+                showToast('رفع ملفات الإكسل متاح للمسؤول (Admin) فقط.');
+                return;
+            }
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const wb = XLSX.read(data, { type: 'array', cellDates: false });
+
+                    // Prefer "Scheduale" or "Schedule" sheet, otherwise first sheet
+                    let targetSheet = wb.SheetNames.find(n => n.toLowerCase().includes('sched')) || wb.SheetNames[0];
+                    const ws = wb.Sheets[targetSheet];
+                    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+                    let importedEmpCount = 0;
+                    let importedDaysCount = 0;
+                    let minDate = null, maxDate = null;
+
+                    // Locate the date header row (scan first 10 rows for >= 5 valid dates)
+                    let dateRowIdx = -1;
+                    let dateCols = [];
+                    for (let r = 0; r < Math.min(rows.length, 10); r++) {
+                        const candidateCols = [];
+                        rows[r].forEach((cell, cIdx) => {
+                            if (cIdx < 2) return;
+                            const ds = excelCellToDateStr(cell);
+                            if (ds) candidateCols.push({ col: cIdx, dateStr: ds });
+                        });
+                        if (candidateCols.length >= 5) {
+                            dateRowIdx = r;
+                            dateCols = candidateCols;
+                            break;
+                        }
+                    }
+
+                    if (dateRowIdx === -1) {
+                        showToast('تعذر العثور على صف التواريخ في ملف الإكسل.');
+                        event.target.value = '';
+                        return;
+                    }
+
+                    // Determine ID & Name column indices (default 0 & 1)
+                    let idCol = 0, nameCol = 1;
+                    const headerCheck = rows[dateRowIdx].map(c => String(c).trim().toLowerCase());
+                    const foundId = headerCheck.findIndex(c => c === 'id' || c.includes('emp id') || c === 'الرقم');
+                    const foundName = headerCheck.findIndex(c => c === 'name' || c.includes('employee') || c === 'الاسم');
+                    if (foundId !== -1) idCol = foundId;
+                    if (foundName !== -1) nameCol = foundName;
+
+                    // Track imported years
+                    const importedYears = new Set();
+
+                    // Read employee rows starting after dateRowIdx
+                    const seenEmpIds = new Set();
+                    for (let r = dateRowIdx + 1; r < rows.length; r++) {
+                        const row = rows[r];
+                        const rawId = String(row[idCol] ?? '').trim();
+                        const rawName = String(row[nameCol] ?? '').trim();
+                        if (!rawId || !rawName) continue;
+                        if (rawId.toLowerCase() === 'id' || rawName.toLowerCase() === 'name') continue;
+
+                        if (!appState.employees.some(emp => String(emp.id) === rawId)) {
+                            appState.employees.push({ id: rawId, name: rawName });
+                        }
+                        if (!seenEmpIds.has(rawId)) {
+                            seenEmpIds.add(rawId);
+                            importedEmpCount++;
+                        }
+
+                        dateCols.forEach(dc => {
+                            const normalized = normalizeStatus(row[dc.col]);
+                            if (!normalized) return;
+
+                            if (!appState.attendance[dc.dateStr]) appState.attendance[dc.dateStr] = {};
+                            appState.attendance[dc.dateStr][rawId] = normalized;
+                            importedDaysCount++;
+
+                            if (!minDate || dc.dateStr < minDate) minDate = dc.dateStr;
+                            if (!maxDate || dc.dateStr > maxDate) maxDate = dc.dateStr;
+                            importedYears.add(Number(dc.dateStr.slice(0, 4)));
+                        });
+                    }
+
+                    // Ensure imported years appear in selector
+                    importedYears.forEach(y => {
+                        if (!appState.years.includes(y)) appState.years.push(y);
+                        appState.employees.forEach(emp => getEmpBalanceConfig(emp.id, y));
+                    });
+                    renderYearSelect();
+
+                    saveState();
+                    populateLoginEmployeeSelect();
+                    renderCurrentView();
+
+                    const summary = `تم استيراد شيت (${targetSheet}) بنجاح: ${importedEmpCount} موظف • ${importedDaysCount.toLocaleString()} سجل يومي • الفترة من ${minDate} إلى ${maxDate}`;
+                    document.getElementById('import-banner-text').textContent = summary;
+                    document.getElementById('import-banner').classList.remove('hidden');
+                    showToast(`تم الاستيراد بنجاح (${importedEmpCount} موظف، ${importedDaysCount} يوم)`);
+                } catch (err) {
+                    console.error(err);
+                    showToast('حدث خطأ أثناء قراءة ملف الإكسل. تأكد من تنسيق الملف.');
+                }
+                event.target.value = '';
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // ==========================================
+        // 13. EXPORT EXCEL & JSON BACKUP
+        // ==========================================
+        function openExportModal() {
+            document.getElementById('export-modal').classList.remove('hidden');
+        }
+
+        function executeRangeExport() {
+            const fromVal = document.getElementById('export-from').value;
+            const toVal = document.getElementById('export-to').value;
+            if (!fromVal || !toVal || fromVal > toVal) {
+                showToast('يرجى اختيار فترة زمنية صحيحة (من / إلى).');
+                return;
+            }
+
+            const startDate = new Date(fromVal);
+            const endDate = new Date(toVal);
+            const dateList = [];
+            for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+                dateList.push(d.toISOString().slice(0, 10));
+            }
+
+            const rows = appState.employees.map(emp => {
+                const counts = {
+                    'Attend': 0, 'OFF': 0, 'Annual': 0, 'Public': 0,
+                    'Public WD': 0, 'Cancel OFF': 0, 'Sick': 0,
+                    'Maternaty': 0, 'Death': 0, 'Christian Public': 0,
+                    'Cancel Christian Public': 0
+                };
+                const dayColumns = {};
+                dateList.forEach(ds => {
+                    const st = (appState.attendance[ds] && appState.attendance[ds][emp.id]) || '';
+                    dayColumns[ds] = st;
+                    if (counts.hasOwnProperty(st)) counts[st]++;
+                });
+
+                return {
+                    'ID': emp.id,
+                    'Name': emp.name,
+                    'Total Attend': counts['Attend'],
+                    'Total OFF': counts['OFF'],
+                    'Total Annual': counts['Annual'],
+                    'Total Public': counts['Public'],
+                    'Total Public WD': counts['Public WD'],
+                    'Total Cancel OFF': counts['Cancel OFF'],
+                    'Total Sick': counts['Sick'],
+                    'Total Death': counts['Death'],
+                    'Total Maternaty': counts['Maternaty'],
+                    'Total Christian Public': counts['Christian Public'],
+                    ...dayColumns
+                };
+            });
+
+            const ws = XLSX.utils.json_to_sheet(rows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Attendance Report');
+            XLSX.writeFile(wb, `Attendance_${fromVal}_to_${toVal}.xlsx`);
+            closeModal('export-modal');
+            showToast('تم تصدير تقرير الإكسل بنجاح!');
+        }
+
+        function exportAnnualSummaryExcel() {
+            const y = appState.selectedYear;
+            const rows = appState.employees.map(emp => {
+                const s = calculateEmployeeYearStats(emp.id, y);
+                return {
+                    'ID': emp.id,
+                    'Name': emp.name,
+                    'Carryover': s.cfg.carryover,
+                    'Current Allowance': s.cfg.allowance,
+                    'Total Available': s.totalAvailable,
+                    'Used Annual': s.usedAnnual,
+                    'Remaining Balance': s.remaining,
+                    'Public WD': s.counts['Public WD'],
+                    'Cancel OFF': s.counts['Cancel OFF'],
+                    'Sick': s.counts['Sick'],
+                    'Death': s.counts['Death'],
+                    'Attend': s.counts['Attend'],
+                    'OFF': s.counts['OFF']
+                };
+            });
+
+            const ws = XLSX.utils.json_to_sheet(rows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, `Annual Balance ${y}`);
+            XLSX.writeFile(wb, `Annual_Balance_${y}.xlsx`);
+            showToast(`تم تصدير كشف أرصدة ${y} بنجاح!`);
+        }
+
+        function exportBackupJSON() {
+            const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `attendance_backup_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('تم تحميل النسخة الاحتياطية JSON');
+        }
+
+        function importBackupJSON(event) {
+            if (currentUser.role !== 'admin') return;
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed.employees || !parsed.attendance) throw new Error('Invalid JSON');
+                    appState = parsed;
+                    saveState();
+                    renderYearSelect();
+                    populateLoginEmployeeSelect();
+                    renderCurrentView();
+                    showToast('تمت استعادة النسخة الاحتياطية بنجاح!');
+                } catch (err) {
+                    showToast('ملف النسخة الاحتياطية غير صالح.');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // ==========================================
+        // 14. SPECIAL DAYS DASHBOARD (Cancel OFF, Public WD, Cancel Christian Public)
+        // ==========================================
+        function populateDashboardMonthSelect() {
+            const sel = document.getElementById('dash-month-select');
+            if (!sel) return;
+            sel.innerHTML = `<option value="all" class="bg-navy-900">الكل / السنة كاملة</option>` +
+                ARABIC_MONTHS.map((name, idx) =>
+                    `<option value="${idx}" class="bg-navy-900">${name}</option>`
+                ).join('');
+            sel.value = 'all';
+        }
+
+        function getDashboardData() {
+            const y = appState.selectedYear;
+            const mVal = document.getElementById('dash-month-select').value;
+            const prefix = mVal === 'all' ? `${y}-` : `${y}-${String(Number(mVal) + 1).padStart(2, '0')}-`;
+            const eligibleOnly = document.getElementById('dash-eligible-only').checked;
+            const employees = getFilteredEmployees();
+
+            let totalCancelOff = 0, totalPublicWD = 0, totalCancelCP = 0;
+            const dateKeys = Object.keys(appState.attendance).filter(d => d.startsWith(prefix)).sort();
+
+            const rows = [];
+            employees.forEach(emp => {
+                const cancelOffDates = [];
+                const publicWDDates = [];
+                const cancelCPDates = [];
+
+                dateKeys.forEach(ds => {
+                    const st = appState.attendance[ds] && appState.attendance[ds][emp.id];
+                    if (st === 'Cancel OFF') cancelOffDates.push(ds);
+                    else if (st === 'Public WD') publicWDDates.push(ds);
+                    else if (st === 'Cancel Christian Public') cancelCPDates.push(ds);
+                });
+
+                const rowTotal = cancelOffDates.length + publicWDDates.length + cancelCPDates.length;
+                if (eligibleOnly && rowTotal === 0) return;
+
+                totalCancelOff += cancelOffDates.length;
+                totalPublicWD += publicWDDates.length;
+                totalCancelCP += cancelCPDates.length;
+
+                rows.push({
+                    id: emp.id,
+                    name: emp.name,
+                    cancelOffDates,
+                    publicWDDates,
+                    cancelCPDates,
+                    total: rowTotal
+                });
+            });
+
+            return { rows, totalCancelOff, totalPublicWD, totalCancelCP, periodLabel: mVal === 'all' ? `${y}-Full-Year` : `${y}-${String(Number(mVal) + 1).padStart(2, '0')}` };
+        }
+
+        function renderDashboardTable() {
+            const tbody = document.getElementById('dashboard-tbody');
+            if (!tbody) return;
+            const { rows, totalCancelOff, totalPublicWD, totalCancelCP } = getDashboardData();
+
+            document.getElementById('kpi-cancel-off').textContent = totalCancelOff;
+            document.getElementById('kpi-public-wd').textContent = totalPublicWD;
+            document.getElementById('kpi-cancel-cp').textContent = totalCancelCP;
+
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-slate-400 text-sm">لا توجد بيانات مستحقة للعرض في هذه الفترة</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = rows.map(r => {
+                const fmtCell = (dates, colorClass) => dates.length === 0
+                    ? `<span class="text-slate-600">-</span>`
+                    : `<div class="flex flex-col items-start gap-1 text-right">
+                        <span class="inline-block px-2 py-0.5 rounded-md font-extrabold text-[11px] ${colorClass}">${dates.length} يوم</span>
+                        <span class="text-[10px] text-slate-300 font-mono leading-relaxed break-words">${dates.join(', ')}</span>
+                    </div>`;
+
+                return `<tr class="hover:bg-slate-800/40 transition">
+                    <td class="py-3 px-3 text-right font-mono text-cyan-400 font-bold align-top">${r.id}</td>
+                    <td class="py-3 px-4 text-right font-bold text-white align-top whitespace-nowrap">${r.name}</td>
+                    <td class="py-3 px-3 align-top bg-orange-950/10">${fmtCell(r.cancelOffDates, 'bg-orange-500/20 text-orange-300 border border-orange-500/40')}</td>
+                    <td class="py-3 px-3 align-top bg-yellow-950/10">${fmtCell(r.publicWDDates, 'bg-yellow-400/20 text-yellow-300 border border-yellow-400/40')}</td>
+                    <td class="py-3 px-3 align-top bg-violet-950/10">${fmtCell(r.cancelCPDates, 'bg-violet-500/20 text-violet-200 border border-violet-500/40')}</td>
+                    <td class="py-3 px-3 align-top bg-cyan-950/20">
+                        <span class="inline-block min-w-[36px] px-2 py-1 rounded-lg font-extrabold text-sm ${r.total > 0 ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'text-slate-500'}">${r.total}</span>
+                    </td>
+                </tr>`;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function exportDashboardExcel() {
+            const { rows, periodLabel } = getDashboardData();
+            if (rows.length === 0) {
+                showToast('لا توجد بيانات لتصديرها في الفترة المحددة.');
+                return;
+            }
+            const exportRows = rows.map(r => ({
+                'ID': r.id,
+                'Name': r.name,
+                'Period': periodLabel,
+                'Cancel OFF Count': r.cancelOffDates.length,
+                'Cancel OFF Dates': r.cancelOffDates.join(', '),
+                'Public WD Count': r.publicWDDates.length,
+                'Public WD Dates': r.publicWDDates.join(', '),
+                'Cancel Christian Public Count': r.cancelCPDates.length,
+                'Cancel Christian Public Dates': r.cancelCPDates.join(', '),
+                'Total Special Days': r.total
+            }));
+
+            const ws = XLSX.utils.json_to_sheet(exportRows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Special Days');
+            XLSX.writeFile(wb, `Special_Days_Dashboard_${periodLabel}.xlsx`);
+            showToast(`تم تصدير داشبورد البدلات (${periodLabel}) بنجاح!`);
+        }
+
+        window.onload = initApp;
+    </script>
+
+    <!-- Real-Time Cloud Sync (Firebase Firestore) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        function setSyncBadge(online, text) {
+            const dot = document.getElementById('sync-dot');
+            const label = document.getElementById('sync-text');
+            if (!dot || !label) return;
+            dot.className = online
+                ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]'
+                : 'w-2 h-2 rounded-full bg-amber-400';
+            label.textContent = text;
+        }
+
+        let db = null;
+        let currentUserAuth = null;
+        let docRef = null;
+        let isApplyingRemote = false;
+
+        window.initCloudSync = async function () {
+            try {
+                // =========================================================
+                // 1) الصق إعدادات مشروعك من Firebase Console هنا:
+                // =========================================================
+                const MANUAL_FIREBASE_CONFIG = {
+                    apiKey: "AIzaSyAynTuQt7QtKNoNAExZVcE6ZgheZYYZKWo",
+                    authDomain: "sm-team-attendance.firebaseapp.com",
+                    projectId: "sm-team-attendance",
+                    storageBucket: "sm-team-attendance.firebasestorage.app",
+                    messagingSenderId: "657613471433",
+                    appId: "1:657613471433:web:4fc39969aa015dd1661718"
+                };
+
+                let firebaseConfig = null;
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    firebaseConfig = JSON.parse(__firebase_config);
+                } else if (MANUAL_FIREBASE_CONFIG.apiKey) {
+                    firebaseConfig = MANUAL_FIREBASE_CONFIG;
+                } else {
+                    setSyncBadge(false, 'حفظ محلي فقط');
+                    return;
+                }
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'team-attendance-2026';
+
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                const auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUserAuth = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUserAuth = cred.user;
+                }
+
+                if (!currentUserAuth) {
+                    setSyncBadge(false, 'حفظ محلي فقط');
+                    return;
+                }
+
+                docRef = doc(db, 'artifacts', appId, 'public', 'data', 'attendance_state', 'main');
+                setSyncBadge(true, 'متصل سحابياً');
+
+                onSnapshot(docRef, (snapshot) => {
+                    if (snapshot.exists()) {
+                        const remote = snapshot.data();
+                        if (remote && remote.payload) {
+                            try {
+                                const parsed = JSON.parse(remote.payload);
+                                if (parsed && parsed.employees && parsed.attendance) {
+                                    isApplyingRemote = true;
+                                    appState = parsed;
+                                    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                                    renderYearSelect();
+                                    populateLoginEmployeeSelect();
+                                    renderCurrentView();
+                                    isApplyingRemote = false;
+                                }
+                            } catch (err) {
+                                console.error('Cloud parse error:', err);
+                            }
+                        }
+                    } else {
+                        // First time: seed cloud with current local state
+                        window.pushStateToCloud(appState);
+                    }
+                }, (error) => {
+                    console.error('Firestore onSnapshot error:', error);
+                    setSyncBadge(false, 'حفظ محلي (تعذرت المزامنة)');
+                });
+            } catch (e) {
+                console.error('Cloud sync init error:', e);
+                setSyncBadge(false, 'حفظ محلي فقط');
+            }
+        };
+
+        window.pushStateToCloud = async function (stateObj) {
+            if (!db || !currentUserAuth || !docRef || isApplyingRemote) return;
+            try {
+                await setDoc(docRef, {
+                    payload: JSON.stringify(stateObj),
+                    updatedAt: Date.now()
+                }, { merge: true });
+                setSyncBadge(true, 'تمت المزامنة الآن');
+            } catch (e) {
+                console.error('Cloud push error:', e);
+                setSyncBadge(false, 'حفظ محلي');
+            }
+        };
+    </script>
+</body>
+</html>
