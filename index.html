@@ -1864,9 +1864,11 @@
             tbody.innerHTML = rows.map(r => {
                 const fmtCell = (dates, colorClass) => dates.length === 0
                     ? `<span class="text-slate-600">-</span>`
-                    : `<div class="flex flex-col items-start gap-1 text-right">
+                    : `<div class="flex flex-col items-start gap-1.5 text-right">
                         <span class="inline-block px-2 py-0.5 rounded-md font-extrabold text-[11px] ${colorClass}">${dates.length} يوم</span>
-                        <span class="text-[10px] text-slate-300 font-mono leading-relaxed break-words">${dates.join(', ')}</span>
+                        <div class="flex flex-wrap gap-1">
+                            ${dates.slice().sort().map(d => `<span class="px-1.5 py-0.5 rounded bg-navy-950/90 border border-slate-700/80 text-[10px] text-slate-200 font-mono">${d}</span>`).join('')}
+                        </div>
                     </div>`;
 
                 return `<tr class="hover:bg-slate-800/40 transition">
@@ -1889,24 +1891,68 @@
                 showToast('لا توجد بيانات لتصديرها في الفترة المحددة.');
                 return;
             }
-            const exportRows = rows.map(r => ({
-                'ID': r.id,
-                'Name': r.name,
-                'Period': periodLabel,
-                'Cancel OFF Count': r.cancelOffDates.length,
-                'Cancel OFF Dates': r.cancelOffDates.join(', '),
-                'Public WD Count': r.publicWDDates.length,
-                'Public WD Dates': r.publicWDDates.join(', '),
-                'Cancel Christian Public Count': r.cancelCPDates.length,
-                'Cancel Christian Public Dates': r.cancelCPDates.join(', '),
-                'Total Special Days': r.total
-            }));
 
-            const ws = XLSX.utils.json_to_sheet(exportRows);
+            // 1) Detailed Sheet: Every single date in its own row & cell for easy HR/Payroll filtering
+            const detailRows = [];
+            rows.forEach(r => {
+                const entries = [
+                    ...r.cancelOffDates.map(d => ({ date: d, type: 'Cancel OFF', code: 'CO' })),
+                    ...r.publicWDDates.map(d => ({ date: d, type: 'Public WD', code: 'PWD' })),
+                    ...r.cancelCPDates.map(d => ({ date: d, type: 'Cancel Christian Public', code: 'CCP' }))
+                ].sort((a, b) => a.date.localeCompare(b.date));
+
+                entries.forEach(entry => {
+                    detailRows.push({
+                        'ID': r.id,
+                        'Name': r.name,
+                        'Period': periodLabel,
+                        'Allowance Type': entry.type,
+                        'Code': entry.code,
+                        'Date': entry.date
+                    });
+                });
+            });
+
+            // 2) Summary Sheet: Counts per employee + separate Date 1, Date 2... columns
+            const maxCancelOff = Math.max(0, ...rows.map(r => r.cancelOffDates.length));
+            const maxPublicWD = Math.max(0, ...rows.map(r => r.publicWDDates.length));
+            const maxCancelCP = Math.max(0, ...rows.map(r => r.cancelCPDates.length));
+
+            const summaryRows = rows.map(r => {
+                const sortedCO = r.cancelOffDates.slice().sort();
+                const sortedPWD = r.publicWDDates.slice().sort();
+                const sortedCCP = r.cancelCPDates.slice().sort();
+
+                const rowObj = {
+                    'ID': r.id,
+                    'Name': r.name,
+                    'Period': periodLabel,
+                    'Cancel OFF Count': sortedCO.length,
+                    'Public WD Count': sortedPWD.length,
+                    'Cancel Christian Public Count': sortedCCP.length,
+                    'Total Special Days': r.total
+                };
+
+                for (let i = 0; i < maxCancelOff; i++) {
+                    rowObj[`Cancel OFF Date ${i + 1}`] = sortedCO[i] || '';
+                }
+                for (let i = 0; i < maxPublicWD; i++) {
+                    rowObj[`Public WD Date ${i + 1}`] = sortedPWD[i] || '';
+                }
+                for (let i = 0; i < maxCancelCP; i++) {
+                    rowObj[`Cancel CP Date ${i + 1}`] = sortedCCP[i] || '';
+                }
+                return rowObj;
+            });
+
             const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, 'Special Days');
+            const wsDetails = XLSX.utils.json_to_sheet(detailRows.length ? detailRows : [{ 'Note': 'No eligible records in selected period' }]);
+            const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+
+            XLSX.utils.book_append_sheet(wb, wsDetails, 'Dates Detail');
+            XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary by Employee');
             XLSX.writeFile(wb, `Special_Days_Dashboard_${periodLabel}.xlsx`);
-            showToast(`تم تصدير داشبورد البدلات (${periodLabel}) بنجاح!`);
+            showToast(`تم تصدير داشبورد البدلات (${periodLabel}) بنجاح — كل تاريخ في خلية مستقلة!`);
         }
 
         window.onload = initApp;
