@@ -12,6 +12,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- SheetJS for Excel Import & Export -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <!-- ExcelJS for Styled & Colored Excel Exports -->
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
     <script>
@@ -1675,7 +1677,110 @@
             document.getElementById('export-modal').classList.remove('hidden');
         }
 
-        function executeRangeExport() {
+        // Helper: Apply consistent styled header & borders via ExcelJS
+        function styleExcelWorksheet(ws, { title, subtitle, headerBg = '0F172A', headerFg = 'FFFFFF', colWidths = [], statusColIndices = [], zebra = true }) {
+            ws.views = [{ rightToLeft: true, showGridLines: true }];
+
+            const totalCols = ws.columnCount || colWidths.length || 1;
+            const lastColLetter = ws.getColumn(totalCols).letter;
+
+            if (title) {
+                ws.spliceRows(1, 0, [title]);
+                ws.mergeCells(`A1:${lastColLetter}1`);
+                const titleCell = ws.getCell('A1');
+                titleCell.font = { name: 'Cairo', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+                titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+                titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+                ws.getRow(1).height = 30;
+            }
+
+            if (subtitle) {
+                ws.spliceRows(2, 0, [subtitle]);
+                ws.mergeCells(`A2:${lastColLetter}2`);
+                const subCell = ws.getCell('A2');
+                subCell.font = { name: 'Cairo', size: 10, italic: true, color: { argb: 'FFE2E8F0' } };
+                subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+                subCell.alignment = { horizontal: 'center', vertical: 'middle' };
+                ws.getRow(2).height = 22;
+            }
+
+            const headerRowIdx = (title ? 1 : 0) + (subtitle ? 1 : 0) + 1;
+            const headerRow = ws.getRow(headerRowIdx);
+            headerRow.height = 26;
+            headerRow.eachCell((cell) => {
+                cell.font = { name: 'Cairo', size: 10, bold: true, color: { argb: `FF${headerFg}` } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${headerBg}` } };
+                cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                cell.border = {
+                    top: { style: 'thin', color: { argb: 'FF334155' } },
+                    bottom: { style: 'medium', color: { argb: 'FF06B6D4' } },
+                    left: { style: 'thin', color: { argb: 'FF334155' } },
+                    right: { style: 'thin', color: { argb: 'FF334155' } }
+                };
+            });
+
+            const statusColors = {
+                'Attend': { bg: 'FFD1FAE5', fg: 'FF065F46' },
+                'OFF': { bg: 'FFE2E8F0', fg: 'FF334155' },
+                'Annual': { bg: 'FFDBEAFE', fg: 'FF1E40AF' },
+                'Public': { bg: 'FFF3E8FF', fg: 'FF6B21A8' },
+                'Public WD': { bg: 'FFFEF08A', fg: 'FF713F12' },
+                'PWD': { bg: 'FFFEF08A', fg: 'FF713F12' },
+                'Cancel OFF': { bg: 'FFFFEDD5', fg: 'FF9A3412' },
+                'CO': { bg: 'FFFFEDD5', fg: 'FF9A3412' },
+                'Sick': { bg: 'FFFEE2E2', fg: 'FF991B1B' },
+                'Maternaty': { bg: 'FFFCE7F3', fg: 'FF9D174D' },
+                'Death': { bg: 'FF881337', fg: 'FFFFE4E6' },
+                'Christian Public': { bg: 'FFE0E7FF', fg: 'FF3730A3' },
+                'Cancel Christian Public': { bg: 'FFEDE9FE', fg: 'FF5B21B6' },
+                'CCP': { bg: 'FFEDE9FE', fg: 'FF5B21B6' }
+            };
+
+            for (let r = headerRowIdx + 1; r <= ws.rowCount; r++) {
+                const row = ws.getRow(r);
+                row.height = 21;
+                const isEven = zebra && ((r - headerRowIdx) % 2 === 0);
+                row.eachCell((cell, colNumber) => {
+                    cell.font = { name: 'Cairo', size: 10, color: { argb: 'FF0F172A' } };
+                    cell.alignment = { horizontal: colNumber === 2 ? 'right' : 'center', vertical: 'middle', wrapText: true };
+                    cell.border = {
+                        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                        right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+                    };
+                    if (isEven) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+                    }
+                    if (statusColIndices.includes(colNumber)) {
+                        const val = String(cell.value || '').trim();
+                        const st = statusColors[val];
+                        if (st) {
+                            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: st.bg } };
+                            cell.font = { name: 'Cairo', size: 10, bold: true, color: { argb: st.fg } };
+                        }
+                    }
+                });
+            }
+
+            for (let c = 1; c <= totalCols; c++) {
+                const col = ws.getColumn(c);
+                col.width = colWidths[c - 1] || 15;
+            }
+        }
+
+        async function downloadExcelWorkbook(wb, filename) {
+            const buffer = await wb.xlsx.writeBuffer();
+            const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        async function executeRangeExport() {
             const fromVal = document.getElementById('export-from').value;
             const toVal = document.getElementById('export-to').value;
             if (!fromVal || !toVal || fromVal > toVal) {
@@ -1690,71 +1795,97 @@
                 dateList.push(d.toISOString().slice(0, 10));
             }
 
-            const rows = appState.employees.map(emp => {
+            const wb = new ExcelJS.Workbook();
+            const ws = wb.addWorksheet('Attendance Report');
+
+            const headers = [
+                'ID', 'Name', 'Attend', 'OFF', 'Annual', 'Public',
+                'Public WD', 'Cancel OFF', 'Sick', 'Death', 'Maternaty', 'Christian Public',
+                ...dateList
+            ];
+            ws.addRow(headers);
+
+            appState.employees.forEach(emp => {
                 const counts = {
                     'Attend': 0, 'OFF': 0, 'Annual': 0, 'Public': 0,
                     'Public WD': 0, 'Cancel OFF': 0, 'Sick': 0,
-                    'Maternaty': 0, 'Death': 0, 'Christian Public': 0,
-                    'Cancel Christian Public': 0
+                    'Maternaty': 0, 'Death': 0, 'Christian Public': 0
                 };
-                const dayColumns = {};
-                dateList.forEach(ds => {
+                const dayVals = dateList.map(ds => {
                     const st = (appState.attendance[ds] && appState.attendance[ds][emp.id]) || '';
-                    dayColumns[ds] = st;
                     if (counts.hasOwnProperty(st)) counts[st]++;
+                    return st;
                 });
 
-                return {
-                    'ID': emp.id,
-                    'Name': emp.name,
-                    'Total Attend': counts['Attend'],
-                    'Total OFF': counts['OFF'],
-                    'Total Annual': counts['Annual'],
-                    'Total Public': counts['Public'],
-                    'Total Public WD': counts['Public WD'],
-                    'Total Cancel OFF': counts['Cancel OFF'],
-                    'Total Sick': counts['Sick'],
-                    'Total Death': counts['Death'],
-                    'Total Maternaty': counts['Maternaty'],
-                    'Total Christian Public': counts['Christian Public'],
-                    ...dayColumns
-                };
+                ws.addRow([
+                    emp.id, emp.name,
+                    counts['Attend'], counts['OFF'], counts['Annual'], counts['Public'],
+                    counts['Public WD'], counts['Cancel OFF'], counts['Sick'], counts['Death'],
+                    counts['Maternaty'], counts['Christian Public'],
+                    ...dayVals
+                ]);
             });
 
-            const ws = XLSX.utils.json_to_sheet(rows);
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, 'Attendance Report');
-            XLSX.writeFile(wb, `Attendance_${fromVal}_to_${toVal}.xlsx`);
+            const statusCols = dateList.map((_, idx) => 13 + idx);
+            const widths = [10, 32, 9, 9, 9, 9, 11, 11, 9, 9, 11, 14, ...dateList.map(() => 13)];
+            styleExcelWorksheet(ws, {
+                title: `تقرير الحضور والإجازات (${fromVal} إلى ${toVal})`,
+                subtitle: `إجمالي الموظفين: ${appState.employees.length} • تم التوليد في ${new Date().toLocaleDateString('ar-EG')}`,
+                headerBg: '0369A1',
+                colWidths: widths,
+                statusColIndices: statusCols
+            });
+
+            await downloadExcelWorkbook(wb, `Attendance_${fromVal}_to_${toVal}.xlsx`);
             closeModal('export-modal');
-            showToast('تم تصدير تقرير الإكسل بنجاح!');
+            showToast('تم تصدير تقرير الإكسل الملون بنجاح!');
         }
 
-        function exportAnnualSummaryExcel() {
+        async function exportAnnualSummaryExcel() {
             const y = appState.selectedYear;
-            const rows = appState.employees.map(emp => {
+            const wb = new ExcelJS.Workbook();
+            const ws = wb.addWorksheet(`Annual Balance ${y}`);
+
+            ws.addRow([
+                'ID', 'Name', 'Carryover', 'Allowance', 'Total Available',
+                'Used Annual', 'Remaining', 'Public WD', 'Cancel OFF',
+                'Sick', 'Death', 'Attend', 'OFF'
+            ]);
+
+            appState.employees.forEach(emp => {
                 const s = calculateEmployeeYearStats(emp.id, y);
-                return {
-                    'ID': emp.id,
-                    'Name': emp.name,
-                    'Carryover': s.cfg.carryover,
-                    'Current Allowance': s.cfg.allowance,
-                    'Total Available': s.totalAvailable,
-                    'Used Annual': s.usedAnnual,
-                    'Remaining Balance': s.remaining,
-                    'Public WD': s.counts['Public WD'],
-                    'Cancel OFF': s.counts['Cancel OFF'],
-                    'Sick': s.counts['Sick'],
-                    'Death': s.counts['Death'],
-                    'Attend': s.counts['Attend'],
-                    'OFF': s.counts['OFF']
-                };
+                ws.addRow([
+                    emp.id, emp.name, s.cfg.carryover, s.cfg.allowance, s.totalAvailable,
+                    s.usedAnnual, s.remaining, s.counts['Public WD'], s.counts['Cancel OFF'],
+                    s.counts['Sick'], s.counts['Death'], s.counts['Attend'], s.counts['OFF']
+                ]);
             });
 
-            const ws = XLSX.utils.json_to_sheet(rows);
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, `Annual Balance ${y}`);
-            XLSX.writeFile(wb, `Annual_Balance_${y}.xlsx`);
-            showToast(`تم تصدير كشف أرصدة ${y} بنجاح!`);
+            styleExcelWorksheet(ws, {
+                title: `كشف رصيد الإجازات السنوية - ${y}`,
+                subtitle: `إجمالي الموظفين: ${appState.employees.length}`,
+                headerBg: '1D4ED8',
+                colWidths: [10, 34, 11, 12, 14, 13, 13, 12, 12, 10, 10, 10, 10]
+            });
+
+            // Highlight Remaining column conditionally
+            for (let r = 4; r <= ws.rowCount; r++) {
+                const remCell = ws.getCell(r, 7);
+                const val = Number(remCell.value || 0);
+                if (val < 0) {
+                    remCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+                    remCell.font = { name: 'Cairo', size: 10, bold: true, color: { argb: 'FF991B1B' } };
+                } else if (val <= 5) {
+                    remCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF08A' } };
+                    remCell.font = { name: 'Cairo', size: 10, bold: true, color: { argb: 'FF854D0E' } };
+                } else {
+                    remCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
+                    remCell.font = { name: 'Cairo', size: 10, bold: true, color: { argb: 'FF065F46' } };
+                }
+            }
+
+            await downloadExcelWorkbook(wb, `Annual_Balance_${y}.xlsx`);
+            showToast(`تم تصدير كشف أرصدة ${y} الملون بنجاح!`);
         }
 
         function exportBackupJSON() {
@@ -1849,51 +1980,57 @@
 
         function renderDashboardTable() {
             const tbody = document.getElementById('dashboard-tbody');
-            if (!tbody) return;
             const { rows, totalCancelOff, totalPublicWD, totalCancelCP } = getDashboardData();
 
             document.getElementById('kpi-cancel-off').textContent = totalCancelOff;
             document.getElementById('kpi-public-wd').textContent = totalPublicWD;
             document.getElementById('kpi-cancel-cp').textContent = totalCancelCP;
 
+            if (!tbody) return;
+
             if (rows.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-slate-400 text-sm">لا توجد بيانات مستحقة للعرض في هذه الفترة</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-slate-400 text-sm">لا توجد بيانات مطابقة للفلاتر المحددة</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = rows.map(r => {
-                const fmtCell = (dates, colorClass) => dates.length === 0
-                    ? `<span class="text-slate-600">-</span>`
-                    : `<div class="flex flex-col items-start gap-1.5 text-right">
-                        <span class="inline-block px-2 py-0.5 rounded-md font-extrabold text-[11px] ${colorClass}">${dates.length} يوم</span>
-                        <div class="flex flex-wrap gap-1">
-                            ${dates.slice().sort().map(d => `<span class="px-1.5 py-0.5 rounded bg-navy-950/90 border border-slate-700/80 text-[10px] text-slate-200 font-mono">${d}</span>`).join('')}
-                        </div>
-                    </div>`;
+            const renderDateChips = (dates, chipClass) => {
+                if (!dates || dates.length === 0) return `<span class="text-slate-600">-</span>`;
+                const sorted = dates.slice().sort();
+                return `<div class="flex flex-col items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${chipClass}">${sorted.length} يوم</span>
+                    <div class="flex flex-wrap justify-center gap-1 max-w-[260px]">
+                        ${sorted.map(d => `<span class="px-1.5 py-0.5 rounded bg-navy-950 border border-slate-700 text-[10px] font-mono text-slate-200">${d}</span>`).join('')}
+                    </div>
+                </div>`;
+            };
 
-                return `<tr class="hover:bg-slate-800/40 transition">
+            tbody.innerHTML = rows.map(r => `
+                <tr class="hover:bg-slate-800/40 transition">
                     <td class="py-3 px-3 text-right font-mono text-cyan-400 font-bold align-top">${r.id}</td>
-                    <td class="py-3 px-4 text-right font-bold text-white align-top whitespace-nowrap">${r.name}</td>
-                    <td class="py-3 px-3 align-top bg-orange-950/10">${fmtCell(r.cancelOffDates, 'bg-orange-500/20 text-orange-300 border border-orange-500/40')}</td>
-                    <td class="py-3 px-3 align-top bg-yellow-950/10">${fmtCell(r.publicWDDates, 'bg-yellow-400/20 text-yellow-300 border border-yellow-400/40')}</td>
-                    <td class="py-3 px-3 align-top bg-violet-950/10">${fmtCell(r.cancelCPDates, 'bg-violet-500/20 text-violet-200 border border-violet-500/40')}</td>
-                    <td class="py-3 px-3 align-top bg-cyan-950/20">
-                        <span class="inline-block min-w-[36px] px-2 py-1 rounded-lg font-extrabold text-sm ${r.total > 0 ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'text-slate-500'}">${r.total}</span>
+                    <td class="py-3 px-4 text-right font-bold text-white whitespace-nowrap align-top">${r.name}</td>
+                    <td class="py-3 px-3 align-top">${renderDateChips(r.cancelOffDates, 'bg-orange-500/20 text-orange-300 border border-orange-500/40')}</td>
+                    <td class="py-3 px-3 align-top">${renderDateChips(r.publicWDDates, 'bg-yellow-400/20 text-yellow-300 border border-yellow-400/40')}</td>
+                    <td class="py-3 px-3 align-top">${renderDateChips(r.cancelCPDates, 'bg-violet-500/20 text-violet-300 border border-violet-500/40')}</td>
+                    <td class="py-3 px-3 align-top">
+                        <span class="inline-flex items-center justify-center min-w-[36px] px-2 py-1 rounded-lg font-extrabold text-sm ${r.total > 0 ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'bg-slate-800 text-slate-500'}">${r.total}</span>
                     </td>
-                </tr>`;
-            }).join('');
-            lucide.createIcons();
+                </tr>
+            `).join('');
         }
 
-        function exportDashboardExcel() {
+        async function exportDashboardExcel() {
             const { rows, periodLabel } = getDashboardData();
             if (rows.length === 0) {
                 showToast('لا توجد بيانات لتصديرها في الفترة المحددة.');
                 return;
             }
 
-            // 1) Detailed Sheet: Every single date in its own row & cell for easy HR/Payroll filtering
-            const detailRows = [];
+            const wb = new ExcelJS.Workbook();
+
+            // 1) Detailed Sheet: Every single date in its own row & cell
+            const wsDetails = wb.addWorksheet('Dates Detail');
+            wsDetails.addRow(['ID', 'Name', 'Period', 'Allowance Type', 'Code', 'Date']);
+
             rows.forEach(r => {
                 const entries = [
                     ...r.cancelOffDates.map(d => ({ date: d, type: 'Cancel OFF', code: 'CO' })),
@@ -1902,57 +2039,90 @@
                 ].sort((a, b) => a.date.localeCompare(b.date));
 
                 entries.forEach(entry => {
-                    detailRows.push({
-                        'ID': r.id,
-                        'Name': r.name,
-                        'Period': periodLabel,
-                        'Allowance Type': entry.type,
-                        'Code': entry.code,
-                        'Date': entry.date
-                    });
+                    wsDetails.addRow([r.id, r.name, periodLabel, entry.type, entry.code, entry.date]);
                 });
             });
 
-            // 2) Summary Sheet: Counts per employee + separate Date 1, Date 2... columns
+            styleExcelWorksheet(wsDetails, {
+                title: `تفاصيل أيام البدلات والتعويضات (${periodLabel})`,
+                subtitle: 'كل يوم مستحق في صف مستقل لسهولة الفلترة والمراجعة',
+                headerBg: '047857',
+                colWidths: [10, 34, 16, 26, 10, 15],
+                statusColIndices: [4, 5]
+            });
+
+            // 2) Summary Sheet: Counts per employee + separate Date columns
             const maxCancelOff = Math.max(0, ...rows.map(r => r.cancelOffDates.length));
             const maxPublicWD = Math.max(0, ...rows.map(r => r.publicWDDates.length));
             const maxCancelCP = Math.max(0, ...rows.map(r => r.cancelCPDates.length));
 
-            const summaryRows = rows.map(r => {
+            const wsSummary = wb.addWorksheet('Summary by Employee');
+            const sumHeaders = [
+                'ID', 'Name', 'Period', 'Cancel OFF Count', 'Public WD Count',
+                'Cancel CP Count', 'Total Special Days',
+                ...Array.from({ length: maxCancelOff }, (_, i) => `CO Date ${i + 1}`),
+                ...Array.from({ length: maxPublicWD }, (_, i) => `PWD Date ${i + 1}`),
+                ...Array.from({ length: maxCancelCP }, (_, i) => `CCP Date ${i + 1}`)
+            ];
+            wsSummary.addRow(sumHeaders);
+
+            rows.forEach(r => {
                 const sortedCO = r.cancelOffDates.slice().sort();
                 const sortedPWD = r.publicWDDates.slice().sort();
                 const sortedCCP = r.cancelCPDates.slice().sort();
 
-                const rowObj = {
-                    'ID': r.id,
-                    'Name': r.name,
-                    'Period': periodLabel,
-                    'Cancel OFF Count': sortedCO.length,
-                    'Public WD Count': sortedPWD.length,
-                    'Cancel Christian Public Count': sortedCCP.length,
-                    'Total Special Days': r.total
-                };
-
-                for (let i = 0; i < maxCancelOff; i++) {
-                    rowObj[`Cancel OFF Date ${i + 1}`] = sortedCO[i] || '';
-                }
-                for (let i = 0; i < maxPublicWD; i++) {
-                    rowObj[`Public WD Date ${i + 1}`] = sortedPWD[i] || '';
-                }
-                for (let i = 0; i < maxCancelCP; i++) {
-                    rowObj[`Cancel CP Date ${i + 1}`] = sortedCCP[i] || '';
-                }
-                return rowObj;
+                wsSummary.addRow([
+                    r.id, r.name, periodLabel,
+                    sortedCO.length, sortedPWD.length, sortedCCP.length, r.total,
+                    ...Array.from({ length: maxCancelOff }, (_, i) => sortedCO[i] || ''),
+                    ...Array.from({ length: maxPublicWD }, (_, i) => sortedPWD[i] || ''),
+                    ...Array.from({ length: maxCancelCP }, (_, i) => sortedCCP[i] || '')
+                ]);
             });
 
-            const wb = XLSX.utils.book_new();
-            const wsDetails = XLSX.utils.json_to_sheet(detailRows.length ? detailRows : [{ 'Note': 'No eligible records in selected period' }]);
-            const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+            const sumWidths = [
+                10, 34, 15, 14, 14, 15, 15,
+                ...Array(maxCancelOff).fill(14),
+                ...Array(maxPublicWD).fill(14),
+                ...Array(maxCancelCP).fill(14)
+            ];
+            styleExcelWorksheet(wsSummary, {
+                title: `ملخص البدلات والتعويضات حسب الموظف (${periodLabel})`,
+                subtitle: 'الأعداد الإجمالية مع توزيع التواريخ في أعمدة مستقلة',
+                headerBg: 'B45309',
+                colWidths: sumWidths
+            });
 
-            XLSX.utils.book_append_sheet(wb, wsDetails, 'Dates Detail');
-            XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary by Employee');
-            XLSX.writeFile(wb, `Special_Days_Dashboard_${periodLabel}.xlsx`);
-            showToast(`تم تصدير داشبورد البدلات (${periodLabel}) بنجاح — كل تاريخ في خلية مستقلة!`);
+            // Color-code CO, PWD, CCP date columns in Summary sheet
+            const coStart = 8;
+            const pwdStart = coStart + maxCancelOff;
+            const ccpStart = pwdStart + maxPublicWD;
+            for (let r = 4; r <= wsSummary.rowCount; r++) {
+                for (let c = coStart; c < pwdStart; c++) {
+                    const cell = wsSummary.getCell(r, c);
+                    if (cell.value) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFEDD5' } };
+                        cell.font = { name: 'Cairo', size: 9, bold: true, color: { argb: 'FF9A3412' } };
+                    }
+                }
+                for (let c = pwdStart; c < ccpStart; c++) {
+                    const cell = wsSummary.getCell(r, c);
+                    if (cell.value) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF08A' } };
+                        cell.font = { name: 'Cairo', size: 9, bold: true, color: { argb: 'FF854D0E' } };
+                    }
+                }
+                for (let c = ccpStart; c <= wsSummary.columnCount; c++) {
+                    const cell = wsSummary.getCell(r, c);
+                    if (cell.value) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } };
+                        cell.font = { name: 'Cairo', size: 9, bold: true, color: { argb: 'FF5B21B6' } };
+                    }
+                }
+            }
+
+            await downloadExcelWorkbook(wb, `Special_Days_Dashboard_${periodLabel}.xlsx`);
+            showToast(`تم تصدير داشبورد البدلات الملون (${periodLabel}) بنجاح!`);
         }
 
         window.onload = initApp;
