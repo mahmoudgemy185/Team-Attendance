@@ -1091,17 +1091,36 @@
 
         function changeYear(year) {
             appState.selectedYear = Number(year);
+            localStorage.setItem('attendance_pinned_year', String(appState.selectedYear));
             document.getElementById('next-year-label').textContent = appState.selectedYear + 1;
             document.getElementById('annual-title-year').textContent = appState.selectedYear;
             setDefaultExportDates();
             renderCurrentView();
         }
-
-        function changeMonth(month) {
-            appState.selectedMonth = Number(month);
-            renderMonthTabs();
-            setDefaultExportDates();
-            renderCurrentView();
+        function loadState() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    appState = {
+                        ...appState,
+                        ...parsed,
+                        passwords: {
+                            admin: (parsed.passwords && parsed.passwords.admin) ? parsed.passwords.admin : DEFAULT_ADMIN_PASS,
+                            employees: (parsed.passwords && parsed.passwords.employees) ? parsed.passwords.employees : {}
+                        }
+                    };
+                    const pinnedYear = Number(localStorage.getItem('attendance_pinned_year'));
+                    if (pinnedYear && !isNaN(pinnedYear)) {
+                        appState.selectedYear = pinnedYear;
+                    }
+                    return;
+                } catch (e) {
+                    console.error('Error loading state:', e);
+                }
+            }
+            seedTeam2026Data();
+            saveState();
         }
 
         function promptAddYear() {
@@ -1977,7 +1996,15 @@
                                 const parsed = JSON.parse(remote.payload);
                                 if (parsed && parsed.employees && parsed.attendance) {
                                     isApplyingRemote = true;
+                                    const localSelectedYear = Number(localStorage.getItem('attendance_pinned_year')) || appState.selectedYear;
+                                    const localSelectedMonth = appState.selectedMonth;
+                                    const localCurrentTab = appState.currentTab;
                                     appState = parsed;
+                                    if (localSelectedYear && appState.years.includes(localSelectedYear)) {
+                                        appState.selectedYear = localSelectedYear;
+                                    }
+                                    appState.selectedMonth = localSelectedMonth;
+                                    appState.currentTab = localCurrentTab;
                                     localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
                                     renderYearSelect();
                                     populateLoginEmployeeSelect();
