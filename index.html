@@ -711,6 +711,7 @@
         }
 
         function loadState() {
+            const pinnedYear = Number(localStorage.getItem('attendance_pinned_year'));
             const saved = localStorage.getItem(STORAGE_KEY);
             if (saved) {
                 try {
@@ -723,12 +724,18 @@
                             employees: (parsed.passwords && parsed.passwords.employees) ? parsed.passwords.employees : {}
                         }
                     };
+                    if (pinnedYear && appState.years.includes(pinnedYear)) {
+                        appState.selectedYear = pinnedYear;
+                    }
                     return;
                 } catch (e) {
                     console.error('Error loading state:', e);
                 }
             }
             seedTeam2026Data();
+            if (pinnedYear && appState.years.includes(pinnedYear)) {
+                appState.selectedYear = pinnedYear;
+            }
             saveState();
         }
 
@@ -1092,6 +1099,7 @@
         function changeYear(year) {
             appState.selectedYear = Number(year);
             localStorage.setItem('attendance_pinned_year', String(appState.selectedYear));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
             document.getElementById('next-year-label').textContent = appState.selectedYear + 1;
             document.getElementById('annual-title-year').textContent = appState.selectedYear;
             setDefaultExportDates();
